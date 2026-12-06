@@ -28,15 +28,15 @@ from vision_runtime import ScreenCaptureOverlay, import_image
 
 PALETTES = {
     "dark": dict(
-        bg="#111214", side="#16171a", surface="#1a1b1f", surface2="#212227", hover="#272830",
-        border="#2c2e35", text="#e8e9ed", muted="#8e929c", accent="#6b8bff", accentHover="#839dff",
-        accentDis="#33406e", accentSoft="rgba(107,139,255,0.16)", userbg="#232c47",
+        bg="#131211", side="#181716", surface="#1c1b19", surface2="#242220", hover="#2b2926",
+        border="#312f2b", text="#ebe8e3", muted="#968f86", accent="#d98a4e", accentHover="#e49c63",
+        accentDis="#5a4430", accentSoft="rgba(217,138,78,0.16)", onAccent="#1b130b", userbg="#2c2621",
         danger="#ef6b63", dangerSoft="rgba(239,107,99,0.14)",
     ),
     "light": dict(
-        bg="#f7f8fa", side="#eff1f5", surface="#ffffff", surface2="#f2f4f7", hover="#e8ebf1",
-        border="#e0e3ea", text="#1c1f26", muted="#6b7280", accent="#4a67ea", accentHover="#3d58d4",
-        accentDis="#aab6ef", accentSoft="rgba(74,103,234,0.12)", userbg="#e3eaff",
+        bg="#f7f5f2", side="#efece7", surface="#ffffff", surface2="#f3f0ec", hover="#e9e5df",
+        border="#e2ddd6", text="#211f1c", muted="#756f68", accent="#b05b1a", accentHover="#984d14",
+        accentDis="#e3c3a6", accentSoft="rgba(176,91,26,0.12)", onAccent="#ffffff", userbg="#f1e6da",
         danger="#d9453c", dangerSoft="rgba(217,69,60,0.10)",
     ),
 }
@@ -48,7 +48,7 @@ QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background
 QLabel{background:transparent;}
 QFrame#Sidebar{background:@side;border:0;border-right:1px solid @border;}
 QFrame#Top{background:@bg;border:0;border-bottom:1px solid @border;}
-QLabel#Logo{background:@accent;color:white;border-radius:9px;font-size:14pt;}
+QLabel#Logo{background:@accent;color:@onAccent;border-radius:9px;font-size:14pt;}
 QLabel#Brand{font-size:11.5pt;font-weight:600;}
 QLabel#Title{font-size:18pt;font-weight:600;}
 QLabel#PageTitle{font-size:13pt;font-weight:600;}
@@ -69,10 +69,10 @@ QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padd
 QPushButton:hover{background:@hover;}
 QPushButton:pressed{background:@border;}
 QPushButton:disabled{color:@muted;background:@surface;}
-QPushButton#Primary{background:@accent;border:0;color:white;font-weight:600;}
+QPushButton#Primary{background:@accent;border:0;color:@onAccent;font-weight:600;}
 QPushButton#Primary:hover{background:@accentHover;}
-QPushButton#Primary:disabled{background:@accentDis;color:#d8def8;}
-QPushButton#Send{background:@accent;border:0;border-radius:17px;color:white;font-size:13pt;font-weight:700;padding:0 4px;}
+QPushButton#Primary:disabled{background:@accentDis;color:@muted;}
+QPushButton#Send{background:@accent;border:0;border-radius:10px;color:@onAccent;font-size:13pt;font-weight:700;padding:0 8px;}
 QPushButton#Send:hover{background:@accentHover;}
 QPushButton#Ghost{background:transparent;border:0;color:@muted;padding:6px 10px;border-radius:8px;}
 QPushButton#Ghost:hover{background:@hover;color:@text;}
@@ -481,7 +481,7 @@ class MainWindow(QMainWindow):
         self.send = QPushButton("↑")
         self.send.setObjectName("Send")
         self.send.setFixedHeight(34)
-        self.send.setMinimumWidth(34)
+        self.send.setMinimumWidth(40)
         self.send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send.clicked.connect(self.send_message)
         tools.addWidget(self.send)
