@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import base64
 import json
+import ctypes
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -26,6 +28,9 @@ PORT = 11435
 API_BASE = f"http://{HOST}:{PORT}"
 API_MODEL = "local-ai-studio"
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+# 사용자가 설정에서 바꾸는 값. ctx 는 다음 모델 실행부터, 나머지는 즉시 적용된다.
+TUNING = {"ctx": 8192, "max_tokens": 2048, "temperature": 0.7}
 
 
 def prepare_storage() -> None:
@@ -105,6 +110,134 @@ def build_api_messages(messages: list[dict]) -> list[dict]:
         else:
             result.append({"role": message["role"], "content": text})
     return result
+
+
+def _estimate_tokens(message: dict) -> int:
+    content = message.get("content")
+    if isinstance(content, list):
+        total = 8
+        for part in content:
+            if part.get("type") == "text":
+                total += int(len(part.get("text", "")) / 1.5)
+            else:
+                total += 700
+        return total
+    return int(len(str(content or "")) / 1.5) + 8
+
+
+def trim_messages(api_messages: list[dict], reserve: int = 0) -> list[dict]:
+    """컨텍스트를 넘기지 않도록 오래된 메시지부터 덜어낸다. 가장 최근 메시지는 항상 남긴다."""
+    budget = TUNING["ctx"] - TUNING["max_tokens"] - 400 - reserve
+    kept: list[dict] = []
+    used = 0
+    for message in reversed(api_messages):
+        cost = _estimate_tokens(message)
+        if kept and used + cost > budget:
+            break
+        kept.append(message)
+        used += cost
+    kept.reverse()
+    return kept
+
+
+def detect_hardware() -> dict:
+    """RAM, CPU 스레드, GPU 이름·VRAM을 가볍게 확인한다. 알 수 없는 값은 None."""
+    info = {"threads": os.cpu_count() or 1, "ram_total_gb": None, "ram_free_gb": None, "gpus": []}
+    try:
+        if sys.platform == "win32":
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong),
+                            ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                            ("page_total", ctypes.c_ulonglong), ("page_avail", ctypes.c_ulonglong),
+                            ("virt_total", ctypes.c_ulonglong), ("virt_avail", ctypes.c_ulonglong),
+                            ("ext", ctypes.c_ulonglong)]
+            status = MemoryStatus()
+            status.length = ctypes.sizeof(MemoryStatus)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            info["ram_total_gb"] = status.total / 1024 ** 3
+            info["ram_free_gb"] = status.avail / 1024 ** 3
+        else:
+            values = {}
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                key, _, rest = line.partition(":")
+                values[key] = int(rest.split()[0]) / 1024 ** 2
+            info["ram_total_gb"] = values.get("MemTotal")
+            info["ram_free_gb"] = values.get("MemAvailable")
+    except Exception:
+        pass
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=6, creationflags=flags,
+        ).stdout
+        for line in out.strip().splitlines():
+            name, _, memory = line.rpartition(",")
+            info["gpus"].append({"name": name.strip(), "vram_gb": int(memory.strip()) / 1024})
+    except Exception:
+        pass
+    if not info["gpus"] and sys.platform == "win32":
+        try:
+            out = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command",
+                 "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name"],
+                capture_output=True, text=True, timeout=10, creationflags=flags,
+            ).stdout
+            for line in out.splitlines():
+                if line.strip():
+                    info["gpus"].append({"name": line.strip(), "vram_gb": None})
+        except Exception:
+            pass
+    return info
+
+
+def model_budget_gb(hardware: dict) -> float | None:
+    """쾌적하게 돌릴 수 있는 모델 파일 크기(GB)의 대략적인 상한."""
+    ram = hardware.get("ram_total_gb")
+    vram = max((gpu["vram_gb"] for gpu in hardware.get("gpus", []) if gpu.get("vram_gb")), default=None)
+    if vram:
+        return max(0.5, vram - 1.5)
+    if ram:
+        return max(0.5, ram * 0.45 - 1.0)
+    return None
+
+
+class HardwareWorker(QThread):
+    detected = Signal(dict)
+
+    def run(self) -> None:
+        self.detected.emit(detect_hardware())
+
+
+class BenchWorker(QThread):
+    finished_ok = Signal(dict)
+    failed = Signal(str)
+
+    def run(self) -> None:
+        payload = {
+            "model": API_MODEL, "temperature": 0, "max_tokens": 96, "stream": False,
+            "messages": [{"role": "user", "content": "로컬 AI의 장점을 세 문장으로 설명해 줘."}],
+        }
+        request = urllib.request.Request(
+            API_BASE + "/v1/chat/completions", data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        started = time.perf_counter()
+        try:
+            with LOCAL_OPENER.open(request, timeout=300) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+            return
+        elapsed = time.perf_counter() - started
+        timings = result.get("timings") or {}
+        tokens = (result.get("usage") or {}).get("completion_tokens") or 0
+        speed = timings.get("predicted_per_second") or (tokens / elapsed if tokens and elapsed else None)
+        self.finished_ok.emit({
+            "generation_tps": round(speed, 1) if speed else None,
+            "prompt_tps": round(timings["prompt_per_second"], 1) if timings.get("prompt_per_second") else None,
+            "elapsed_s": round(elapsed, 2), "tokens": tokens,
+        })
 
 
 def valid_repo_id(repo: str) -> bool:
@@ -266,7 +399,7 @@ class LocalEngine:
         command = [
             str(executable), "--model", str(model_path),
             "--host", HOST, "--port", str(PORT),
-            "--alias", API_MODEL, "--ctx-size", "8192",
+            "--alias", API_MODEL, "--ctx-size", str(TUNING["ctx"]), "--parallel", "1",
             "--n-gpu-layers", "auto", "--fit", "on", "--flash-attn", "auto", "--jinja",
         ]
         if projector_path is not None:
@@ -390,11 +523,11 @@ class ChatWorker(QThread):
     def run(self) -> None:
         payload = {
             "model": API_MODEL,
-            "messages": build_api_messages(self.messages),
+            "messages": trim_messages(build_api_messages(self.messages)),
             "stream": True,
             "stream_options": {"include_usage": True},
-            "temperature": 0.7,
-            "max_tokens": 2048,
+            "temperature": TUNING["temperature"],
+            "max_tokens": TUNING["max_tokens"],
         }
         request = urllib.request.Request(
             API_BASE + "/v1/chat/completions",

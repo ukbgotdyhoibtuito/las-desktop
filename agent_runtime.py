@@ -14,7 +14,7 @@ from pathlib import Path, PureWindowsPath
 
 from PySide6.QtCore import QThread, Signal
 
-from engine_runtime import API_BASE, DATA, LOCAL_OPENER, build_api_messages, runtime_environment
+from engine_runtime import API_BASE, DATA, LOCAL_OPENER, build_api_messages, runtime_environment, trim_messages
 
 WORKSPACE = DATA / "workspace"
 MAX_READ_BYTES = 512 * 1024
@@ -461,7 +461,7 @@ class AgentWorker(QThread):
             "Keep progress updates brief, and explain limitations clearly."
         )
         messages = [{"role": "system", "content": system_prompt}]
-        messages.extend(build_api_messages(self.messages))
+        messages.extend(trim_messages(build_api_messages(self.messages), reserve=2400))
         tool_count = 0
         denied: set[str] = set()
         try:

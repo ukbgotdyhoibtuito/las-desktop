@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from engine_runtime import (
-    DATA, MODEL_DIR, ChatWorker, EngineStartWorker, HuggingFaceCatalogWorker,
+    DATA, MODEL_DIR, TUNING, BenchWorker, ChatWorker, HardwareWorker, model_budget_gb, EngineStartWorker, HuggingFaceCatalogWorker,
     LocalEngine, ModelDownloadWorker, list_local_models, list_local_projectors,
     prepare_storage,
 )
@@ -228,11 +228,18 @@ class MainWindow(QMainWindow):
         self.resize(1080, 740)
         self.setMinimumSize(780, 520)
         self.theme = self.setting("theme", "dark")
+        self.hardware = None
+        self.bench_worker = None
+        self.hardware_worker = None
+        self.load_tuning()
         self.build()
         self.apply_theme()
         self.refresh_chats()
         self.refresh_models()
         self.show_welcome()
+        self.hardware_worker = HardwareWorker()
+        self.hardware_worker.detected.connect(self.hardware_ready)
+        self.hardware_worker.start()
 
     def import_project_folder(self) -> None:
         source_text = QFileDialog.getExistingDirectory(self, "가져올 프로젝트 폴더 선택")
@@ -623,7 +630,81 @@ class MainWindow(QMainWindow):
         folder.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
-    def page_shell(self, title: str, subtitle: str) -> tuple[QWidget, QVBoxLayout]:
+    def load_tuning(self) -> None:
+        for key, cast in (("ctx", int), ("max_tokens", int), ("temperature", float)):
+            raw = self.setting("tune_" + key, "")
+            try:
+                if raw:
+                    TUNING[key] = cast(raw)
+            except ValueError:
+                pass
+
+    def save_tuning(self) -> None:
+        previous_ctx = TUNING["ctx"]
+        TUNING["ctx"] = self.ctx_box.currentData()
+        TUNING["max_tokens"] = self.tokens_box.currentData()
+        TUNING["temperature"] = self.temp_box.currentData()
+        for key in ("ctx", "max_tokens", "temperature"):
+            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("tune_" + key, str(TUNING[key])))
+        self.db.commit()
+        if TUNING["ctx"] != previous_ctx and self.engine.is_running():
+            self.perf_note.setText("컨텍스트 길이는 모델을 다시 실행하면 적용돼요.")
+        else:
+            self.perf_note.setText("")
+
+    def hardware_ready(self, info: dict) -> None:
+        self.hardware = info
+        parts = [f"CPU 스레드 {info['threads']}개"]
+        if info.get("ram_total_gb"):
+            parts.append(f"RAM {info['ram_total_gb']:.1f}GB (여유 {info['ram_free_gb']:.1f}GB)")
+        gpus = info.get("gpus") or []
+        if gpus:
+            names = []
+            for gpu in gpus:
+                names.append(gpu["name"] + (f" {gpu['vram_gb']:.0f}GB" if gpu.get("vram_gb") else ""))
+            parts.append("GPU " + ", ".join(names))
+        else:
+            parts.append("GPU 정보 없음 (CPU로 실행)")
+        self.hw_label.setText("  ·  ".join(parts))
+        budget = model_budget_gb(info)
+        if budget:
+            billions = budget / 0.62
+            text = (f"이 PC에는 약 {budget:.1f}GB 이하 모델 파일(Q4 기준 약 {billions:.0f}B 파라미터 이하)이 "
+                    "쾌적할 것으로 보여요. 대략적인 추정이에요.")
+        else:
+            text = ""
+        self.recommend_label.setText(text)
+        self.recommend_label.setVisible(bool(text))
+        self.refresh_models()
+
+    def run_benchmark(self) -> None:
+        if self.bench_worker and self.bench_worker.isRunning():
+            return
+        if not self.engine.is_running():
+            self.bench_result.setText("모델을 먼저 실행해 주세요.")
+            return
+        self.bench_button.setEnabled(False)
+        self.bench_result.setText("측정 중… (짧은 답변 하나를 생성합니다)")
+        self.bench_worker = BenchWorker()
+        self.bench_worker.finished_ok.connect(self.benchmark_done)
+        self.bench_worker.failed.connect(self.benchmark_failed)
+        self.bench_worker.start()
+
+    def benchmark_done(self, result: dict) -> None:
+        self.bench_button.setEnabled(True)
+        parts = []
+        if result.get("generation_tps"):
+            parts.append(f"생성 {result['generation_tps']} token/s")
+        if result.get("prompt_tps"):
+            parts.append(f"입력 처리 {result['prompt_tps']} token/s")
+        parts.append(f"{result['tokens']}토큰 · 총 {result['elapsed_s']}초")
+        self.bench_result.setText(f"{self.engine.backend.upper()} · " + " · ".join(parts))
+
+    def benchmark_failed(self, message: str) -> None:
+        self.bench_button.setEnabled(True)
+        self.bench_result.setText("측정 실패: " + message[:160])
+
+    def page_shell(self, title: str, subtitle: str, scroll: bool = False) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
         page.setObjectName("Page")
         outer = QHBoxLayout(page)
@@ -644,6 +725,18 @@ class MainWindow(QMainWindow):
         sub.setWordWrap(True)
         layout.addWidget(sub)
         layout.addSpacing(4)
+        if scroll:
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            inner = QWidget()
+            inner.setObjectName("Messages")
+            inner_layout = QVBoxLayout(inner)
+            inner_layout.setContentsMargins(0, 0, 8, 8)
+            inner_layout.setSpacing(14)
+            area.setWidget(inner)
+            layout.addWidget(area, 1)
+            return page, inner_layout
         return page, layout
 
     def card(self, title: str, note: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -722,6 +815,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(get_card)
 
         mine_card, mine_box = self.card("내 모델", "앱 폴더에 저장된 텍스트·비전 모델입니다. 목록에서 고른 뒤 사용하거나 삭제하세요.")
+        self.recommend_label = QLabel("")
+        self.recommend_label.setWordWrap(True)
+        self.recommend_label.setVisible(False)
+        mine_box.addWidget(self.recommend_label)
         self.model_list = QListWidget()
         self.model_list.setMinimumHeight(110)
         mine_box.addWidget(self.model_list, 1)
@@ -763,7 +860,7 @@ class MainWindow(QMainWindow):
         return page
 
     def settings_screen(self) -> QWidget:
-        page, layout = self.page_shell("설정", "화면과 데이터 저장 방식을 관리합니다.")
+        page, layout = self.page_shell("설정", "화면, 성능, 데이터 저장 방식을 관리합니다.", scroll=True)
 
         look_card, look_box = self.card("화면")
         self.theme_box = QComboBox()
@@ -774,6 +871,41 @@ class MainWindow(QMainWindow):
         self.theme_box.currentIndexChanged.connect(self.change_theme)
         look_box.addLayout(self.setting_row("화면 테마", self.theme_box, "기본은 다크 모드입니다."))
         layout.addWidget(look_card)
+
+        perf_card, perf_box = self.card("성능", "이 PC의 사양과 모델 실행 설정입니다.")
+        self.hw_label = QLabel("사양 확인 중…")
+        self.hw_label.setWordWrap(True)
+        perf_box.addWidget(self.hw_label)
+        self.ctx_box = QComboBox()
+        for value in (4096, 8192, 16384, 32768):
+            self.ctx_box.addItem(f"{value:,}", value)
+        self.ctx_box.setCurrentIndex(max(0, self.ctx_box.findData(TUNING["ctx"])))
+        self.tokens_box = QComboBox()
+        for value in (512, 1024, 2048, 4096, 8192):
+            self.tokens_box.addItem(f"{value:,}", value)
+        self.tokens_box.setCurrentIndex(max(0, self.tokens_box.findData(TUNING["max_tokens"])))
+        self.temp_box = QComboBox()
+        for value, label in ((0.2, "0.2 · 정확하게"), (0.5, "0.5"), (0.7, "0.7 · 기본"), (1.0, "1.0 · 자유롭게")):
+            self.temp_box.addItem(label, value)
+        self.temp_box.setCurrentIndex(max(0, self.temp_box.findData(TUNING["temperature"])))
+        for box in (self.ctx_box, self.tokens_box, self.temp_box):
+            box.setMinimumWidth(150)
+            box.currentIndexChanged.connect(lambda index=0: self.save_tuning())
+        perf_box.addLayout(self.setting_row(
+            "컨텍스트 길이", self.ctx_box, "길수록 긴 대화를 기억하지만 메모리를 더 씁니다. 모델을 다시 실행하면 적용돼요."))
+        perf_box.addLayout(self.setting_row("최대 답변 길이", self.tokens_box, "한 번에 생성할 최대 토큰 수입니다."))
+        perf_box.addLayout(self.setting_row("답변 다양성 (temperature)", self.temp_box, "낮을수록 일관되고 높을수록 다양해집니다."))
+        self.perf_note = QLabel("")
+        self.perf_note.setObjectName("Muted")
+        perf_box.addWidget(self.perf_note)
+        self.bench_button = QPushButton("속도 측정")
+        self.bench_button.clicked.connect(lambda checked=False: self.run_benchmark())
+        perf_box.addLayout(self.setting_row("간단 속도 측정", self.bench_button, "실행 중인 모델로 짧은 답변을 생성해 속도를 잽니다."))
+        self.bench_result = QLabel("")
+        self.bench_result.setObjectName("Muted")
+        self.bench_result.setWordWrap(True)
+        perf_box.addWidget(self.bench_result)
+        layout.addWidget(perf_card)
 
         data_card, data_box = self.card("데이터와 작업공간", "앱이 관리하는 모든 파일은 아래 폴더 안에만 저장됩니다.")
         data_box.addLayout(self.path_row("앱 데이터 저장 위치", str(DATA)))
@@ -859,7 +991,12 @@ class MainWindow(QMainWindow):
         self.model_box.blockSignals(True)
         self.model_box.clear()
         for model_path in local_models:
-            item = QListWidgetItem(model_path.name)
+            size_gb = model_path.stat().st_size / 1024 ** 3
+            budget = model_budget_gb(self.hardware) if self.hardware else None
+            fit = ""
+            if budget:
+                fit = "  ·  쾌적" if size_gb <= budget * 0.7 else ("  ·  여유 적음" if size_gb <= budget else "  ·  이 PC에는 무거워요")
+            item = QListWidgetItem(f"{model_path.name}\n{size_gb:.1f} GB{fit}")
             item.setData(Qt.ItemDataRole.UserRole, model_path.name)
             self.model_list.addItem(item)
             self.model_box.addItem(model_path.name, model_path.name)
