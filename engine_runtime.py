@@ -231,7 +231,7 @@ class LocalEngine:
             str(executable), "--model", str(model_path),
             "--host", HOST, "--port", str(PORT),
             "--alias", API_MODEL, "--ctx-size", "4096",
-            "--n-gpu-layers", "auto", "--flash-attn", "auto",
+            "--n-gpu-layers", "999", "--flash-attn", "auto",
         ]
         log_handle = log_path.open("ab")
         try:
