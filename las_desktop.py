@@ -26,18 +26,19 @@ from engine_runtime import (
 from agent_runtime import SKIP_DIRECTORIES, TEXT_EXTENSIONS, ApprovalRequest, AgentWorker, WORKSPACE
 from vision_runtime import ScreenCaptureOverlay, import_image
 
+# 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
 PALETTES = {
     "dark": dict(
-        bg="#131211", side="#181716", surface="#1c1b19", surface2="#242220", hover="#2b2926",
-        border="#312f2b", text="#ebe8e3", muted="#968f86", accent="#d98a4e", accentHover="#e49c63",
-        accentDis="#5a4430", accentSoft="rgba(217,138,78,0.16)", onAccent="#1b130b", userbg="#2c2621",
-        danger="#ef6b63", dangerSoft="rgba(239,107,99,0.14)",
+        bg="#141413", side="#1e1e1c", surface="#1e1e1c", surface2="#262624", hover="#2c2c2a",
+        border="#302f2c", text="#ececea", muted="#9a9a94", accent="#6b8cff", accentHover="#839eff",
+        accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#6b8cff",
+        ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
     "light": dict(
-        bg="#f7f5f2", side="#efece7", surface="#ffffff", surface2="#f3f0ec", hover="#e9e5df",
-        border="#e2ddd6", text="#211f1c", muted="#756f68", accent="#b05b1a", accentHover="#984d14",
-        accentDis="#e3c3a6", accentSoft="rgba(176,91,26,0.12)", onAccent="#ffffff", userbg="#f1e6da",
-        danger="#d9453c", dangerSoft="rgba(217,69,60,0.10)",
+        bg="#f6f6f4", side="#ffffff", surface="#ffffff", surface2="#f1f1ee", hover="#ebebe7",
+        border="#e3e3df", text="#1c1c1a", muted="#74746f", accent="#2f5bea", accentHover="#2549cb",
+        accentDis="#a9b9f2", accentSoft="rgba(47,91,234,0.12)", onAccent="#ffffff", userbg="#2f5bea",
+        ok="#1f8a4c", warn="#b7791f", danger="#c0392b", dangerSoft="rgba(192,57,43,0.10)",
     ),
 }
 
@@ -64,6 +65,9 @@ QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;s
 QPlainTextEdit{background:@surface2;border:1px solid @border;border-radius:10px;padding:8px;selection-background-color:@accent;}
 QFrame#ToolCard{background:@surface;border:1px solid @border;border-radius:10px;}
 QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
+QFrame#BubbleUser QLabel{color:#ffffff;}
+QFrame#BubbleUser QLabel#Muted{color:rgba(255,255,255,0.75);}
+QLabel#LogoMark{color:@accent;font-size:15pt;}
 QFrame#BubbleAssistant{background:transparent;border:0;}
 QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padding:7px 14px;color:@text;}
 QPushButton:hover{background:@hover;}
@@ -149,27 +153,58 @@ class StatusPill(QLabel):
         if plain[:1] in ("●", "○"):
             ok = plain[0] == "●"
             bad = "실패" in plain or "오류" in plain
-            color = "#3ecf8e" if ok else ("#ef6b63" if bad else "#8e929c")
+            color = "#4cc17f" if ok else ("#ef6b5b" if bad else "#9a9a94")
             dot = f'<span style="color:{color}">●</span>&nbsp;&nbsp;'
             plain = plain[1:].strip()
         super().setText(dot + html.escape(plain))
         self.setToolTip(plain)
 
-def set_dark_title_bar(window: QWidget, dark: bool) -> None:
-    """Windows 10/11 에서 제목 표시줄을 앱 테마에 맞춘다. 다른 OS에서는 아무것도 하지 않는다."""
+def _colorref(hex_color: str) -> int:
+    value = hex_color.lstrip("#")
+    red, green, blue = int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+    return red | (green << 8) | (blue << 16)
+
+
+def style_title_bar(window: QWidget, theme: str) -> None:
+    """Windows에서 제목 표시줄을 앱 색에 맞춘다(10: 다크/라이트만, 11: 배경·글자·테두리색까지). 다른 OS에서는 무시."""
     if sys.platform != "win32":
         return
     try:
         import ctypes
+        colors = PALETTES[theme]
         hwnd = int(window.winId())
-        value = ctypes.c_int(1 if dark else 0)
-        for attribute in (20, 19):
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                    hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
-                break
+        dwm = ctypes.windll.dwmapi
+
+        def set_attr(attribute: int, value: int) -> int:
+            data = ctypes.c_int(value)
+            return dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(data), ctypes.sizeof(data))
+
+        dark = 1 if theme == "dark" else 0
+        if set_attr(20, dark) != 0:
+            set_attr(19, dark)
+        set_attr(35, _colorref(colors["bg"]))
+        set_attr(36, _colorref(colors["text"]))
+        set_attr(34, _colorref(colors["border"]))
     except Exception:
         pass
 
+
+def make_app_icon(theme: str) -> QIcon:
+    colors = PALETTES[theme]
+    pixmap = QPixmap(128, 128)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(colors["accent"]))
+    painter.drawRoundedRect(4, 4, 120, 120, 28, 28)
+    font = painter.font()
+    font.setPixelSize(86)
+    painter.setFont(font)
+    painter.setPen(QColor(colors["onAccent"]))
+    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "✳")
+    painter.end()
+    return QIcon(pixmap)
 
 
 WELCOME_PHRASES = (
@@ -304,10 +339,16 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(self.sidebar)
         side.setContentsMargins(14, 18, 14, 14)
         side.setSpacing(3)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(8, 0, 0, 0)
+        brand_row.setSpacing(8)
+        mark = QLabel("✳")
+        mark.setObjectName("LogoMark")
+        brand_row.addWidget(mark)
         brand = QLabel("Local AI Studio")
         brand.setObjectName("Brand")
-        brand.setContentsMargins(8, 0, 0, 0)
-        side.addWidget(brand)
+        brand_row.addWidget(brand, 1)
+        side.addLayout(brand_row)
         side.addSpacing(16)
         self.nav_buttons = {}
         self.nav_group = QButtonGroup(self)
@@ -412,6 +453,18 @@ class MainWindow(QMainWindow):
         welcome = QVBoxLayout(self.welcome_box)
         welcome.setContentsMargins(0, 0, 0, 14)
         welcome.setSpacing(8)
+        logo_row = QHBoxLayout()
+        logo_row.setSpacing(8)
+        logo_row.addStretch(1)
+        welcome_mark = QLabel("✳")
+        welcome_mark.setObjectName("LogoMark")
+        logo_row.addWidget(welcome_mark)
+        welcome_brand = QLabel("Local AI Studio")
+        welcome_brand.setObjectName("Brand")
+        logo_row.addWidget(welcome_brand)
+        logo_row.addStretch(1)
+        welcome.addLayout(logo_row)
+        welcome.addSpacing(6)
         self.welcome_title = QLabel("")
         self.welcome_title.setObjectName("Title")
         self.welcome_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -962,7 +1015,8 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
-        set_dark_title_bar(self, theme == "dark")
+        self.setWindowIcon(make_app_icon(theme))
+        style_title_bar(self, theme)
 
     def change_theme(self) -> None:
         self.theme = self.theme_box.currentData()
@@ -1476,7 +1530,7 @@ class MainWindow(QMainWindow):
         impact = QLabel(info.get("impact", ""))
         impact.setWordWrap(True)
         if info.get("risky"):
-            impact.setStyleSheet("color:#ef6b63;")
+            impact.setStyleSheet("color:#ef6b5b;")
         else:
             impact.setObjectName("Muted")
         box.addWidget(impact)
@@ -1519,8 +1573,8 @@ class MainWindow(QMainWindow):
             card = (title, target)
             cards[event["id"]] = card
         states = {
-            "running": ("진행 중", "#8e929c"), "waiting": ("승인 대기", "#e8b04a"),
-            "done": ("완료", "#3ecf8e"), "error": ("오류", "#ef6b63"), "denied": ("거절됨", "#ef6b63"),
+            "running": ("진행 중", "#9a9a94"), "waiting": ("승인 대기", "#e0a33c"),
+            "done": ("완료", "#4cc17f"), "error": ("오류", "#ef6b5b"), "denied": ("거절됨", "#ef6b5b"),
         }
         text, color = states.get(event.get("state", "running"), states["running"])
         card[0].setText(
