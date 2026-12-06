@@ -365,22 +365,37 @@ class MainWindow(QMainWindow):
 
     def chat_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(26, 18, 26, 16)
+        page.setObjectName("Page")
+        outer = QHBoxLayout(page)
+        outer.setContentsMargins(24, 0, 24, 0)
+        outer.addStretch(1)
+        column = QWidget()
+        column.setMaximumWidth(860)
+        outer.addWidget(column, 100)
+        outer.addStretch(1)
+        layout = QVBoxLayout(column)
+        layout.setContentsMargins(0, 14, 0, 18)
+        layout.setSpacing(10)
+
         header = QHBoxLayout()
         self.chat_title = QLabel("새 대화")
-        self.chat_title.setObjectName("Title")
-        header.addWidget(self.chat_title)
-        header.addStretch(1)
+        self.chat_title.setObjectName("PageTitle")
+        header.addWidget(self.chat_title, 1)
         delete = QPushButton("대화 삭제")
+        delete.setObjectName("Ghost")
+        delete.setCursor(Qt.CursorShape.PointingHandCursor)
         delete.clicked.connect(self.delete_chat)
         header.addWidget(delete)
         layout.addLayout(header)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.message_root = QWidget()
+        self.message_root.setObjectName("Messages")
         self.messages = QVBoxLayout(self.message_root)
+        self.messages.setContentsMargins(0, 6, 8, 6)
+        self.messages.setSpacing(18)
         self.messages.addStretch(1)
         self.scroll.setWidget(self.message_root)
         layout.addWidget(self.scroll, 1)
@@ -388,38 +403,64 @@ class MainWindow(QMainWindow):
         composer = QFrame()
         composer.setObjectName("Composer")
         composer_layout = QVBoxLayout(composer)
-        composer_layout.setContentsMargins(10, 8, 10, 8)
-        attachment_bar = QHBoxLayout()
-        self.attach_button = QPushButton("이미지 첨부")
-        self.attach_button.clicked.connect(self.attach_image)
-        attachment_bar.addWidget(self.attach_button)
-        self.capture_button = QPushButton("화면 영역 캡처")
-        self.capture_button.clicked.connect(self.capture_screen)
-        attachment_bar.addWidget(self.capture_button)
-        self.clear_attachments_button = QPushButton("첨부 비우기")
-        self.clear_attachments_button.clicked.connect(self.clear_pending_attachments)
-        attachment_bar.addWidget(self.clear_attachments_button)
-        self.attachment_info = QLabel("이미지 없음")
-        self.attachment_info.setObjectName("Muted")
-        attachment_bar.addWidget(self.attachment_info, 1)
-        self.agent_mode = QCheckBox("에이전트 모드")
-        self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
-        attachment_bar.addWidget(self.agent_mode)
-        composer_layout.addLayout(attachment_bar)
-        message_row = QHBoxLayout()
+        composer_layout.setContentsMargins(16, 12, 12, 10)
+        composer_layout.setSpacing(6)
         self.input = QPlainTextEdit()
-        self.input.setPlaceholderText("메시지를 입력하세요 · Enter 전송 / Shift+Enter 줄바꿈")
-        self.input.setFixedHeight(74)
+        self.input.setPlaceholderText("메시지를 입력하세요  ·  Enter 전송 / Shift+Enter 줄바꿈")
+        self.input.setFixedHeight(40)
         self.input.installEventFilter(self)
-        message_row.addWidget(self.input, 1)
+        self.input.textChanged.connect(self.fit_input_height)
+        composer_layout.addWidget(self.input)
+
+        tools = QHBoxLayout()
+        tools.setSpacing(2)
+        self.attach_button = QPushButton("＋ 이미지")
+        self.attach_button.setObjectName("Ghost")
+        self.attach_button.setToolTip("이미지 파일 첨부")
+        self.attach_button.clicked.connect(self.attach_image)
+        tools.addWidget(self.attach_button)
+        self.capture_button = QPushButton("화면 영역 캡처")
+        self.capture_button.setObjectName("Ghost")
+        self.capture_button.clicked.connect(self.capture_screen)
+        tools.addWidget(self.capture_button)
+        self.attachment_info = QLabel("")
+        self.attachment_info.setObjectName("Muted")
+        self.attachment_info.hide()
+        tools.addSpacing(6)
+        tools.addWidget(self.attachment_info)
+        self.clear_attachments_button = QPushButton("✕ 비우기")
+        self.clear_attachments_button.setObjectName("Ghost")
+        self.clear_attachments_button.clicked.connect(self.clear_pending_attachments)
+        self.clear_attachments_button.hide()
+        tools.addWidget(self.clear_attachments_button)
+        for button in (self.attach_button, self.capture_button, self.clear_attachments_button):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        tools.addStretch(1)
+        self.agent_mode = QPushButton("에이전트 모드")
+        self.agent_mode.setObjectName("Chip")
+        self.agent_mode.setCheckable(True)
+        self.agent_mode.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
+        tools.addWidget(self.agent_mode)
+        tools.addSpacing(6)
         self.send = QPushButton("↑")
-        self.send.setObjectName("Primary")
-        self.send.setFixedSize(44, 42)
+        self.send.setObjectName("Send")
+        self.send.setFixedHeight(34)
+        self.send.setMinimumWidth(34)
+        self.send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send.clicked.connect(self.send_message)
-        message_row.addWidget(self.send)
-        composer_layout.addLayout(message_row)
+        tools.addWidget(self.send)
+        composer_layout.addLayout(tools)
         layout.addWidget(composer)
         return page
+
+    def fit_input_height(self) -> None:
+        document_height = int(self.input.document().size().height())
+        self.input.setFixedHeight(max(40, min(168, document_height + 14)))
+
+    def scroll_to_bottom(self) -> None:
+        bar = self.scroll.verticalScrollBar()
+        QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
 
     def models_page(self) -> QWidget:
         page = QWidget()
@@ -770,12 +811,10 @@ class MainWindow(QMainWindow):
 
     def update_attachment_info(self) -> None:
         names = [path.name for path in self.pending_attachments]
-        if not names:
-            self.attachment_info.setText("이미지 없음")
-        elif len(names) == 1:
-            self.attachment_info.setText(f"📎 {names[0]}")
-        else:
-            self.attachment_info.setText(f"📎 이미지 {len(names)}개 첨부됨")
+        if names:
+            self.attachment_info.setText(f"📎 {names[0]}" if len(names) == 1 else f"📎 이미지 {len(names)}개 첨부됨")
+        self.attachment_info.setVisible(bool(names))
+        self.clear_attachments_button.setVisible(bool(names))
 
     def projector_changed(self) -> None:
         selected = self.projector_box.currentData() or ""
@@ -828,6 +867,7 @@ class MainWindow(QMainWindow):
         return loaded
 
     def clear_messages(self) -> None:
+        self.welcome = None
         while self.messages.count():
             item = self.messages.takeAt(0)
             if item.widget():
@@ -836,16 +876,42 @@ class MainWindow(QMainWindow):
 
     def show_welcome(self) -> None:
         self.clear_messages()
-        label = QLabel("무엇을 도와드릴까요?\n\n모델 관리에서 GGUF 모델을 준비한 뒤 실행하세요.")
-        label.setObjectName("Muted")
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.messages.insertWidget(0, label, 1)
+        welcome = QWidget()
+        box = QVBoxLayout(welcome)
+        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.setSpacing(10)
+        logo = QLabel("✳")
+        logo.setObjectName("Logo")
+        logo.setFixedSize(52, 52)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setStyleSheet("font-size:24pt;border-radius:15px;")
+        box.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addSpacing(6)
+        title = QLabel("무엇을 도와드릴까요?")
+        title.setObjectName("Title")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(title)
+        hint = QLabel("모델 관리에서 GGUF 모델을 준비한 뒤 실행하면 바로 대화할 수 있어요.")
+        hint.setObjectName("Muted")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(hint)
+        go_models = QPushButton("모델 관리로 이동")
+        go_models.setCursor(Qt.CursorShape.PointingHandCursor)
+        go_models.clicked.connect(lambda checked=False: self.navigate("models"))
+        box.addSpacing(8)
+        box.addWidget(go_models, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.welcome = welcome
+        self.messages.insertWidget(0, welcome, 10)
 
     def bubble(self, role: str, text: str, attachments: list[str] | None = None) -> QLabel:
+        if getattr(self, "welcome", None) is not None:
+            self.welcome.deleteLater()
+            self.welcome = None
+        is_user = role == "user"
         frame = QFrame()
-        frame.setObjectName("BubbleUser" if role == "user" else "BubbleAssistant")
-        frame.setMaximumWidth(760)
+        frame.setObjectName("BubbleUser" if is_user else "BubbleAssistant")
         frame_layout = QVBoxLayout(frame)
+        frame_layout.setSpacing(6)
         label = QLabel(text)
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -857,13 +923,19 @@ class MainWindow(QMainWindow):
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
-        if role == "user":
+        if is_user:
+            frame_layout.setContentsMargins(16, 11, 16, 11)
+            metrics = QFontMetrics(label.font())
+            longest = max((metrics.horizontalAdvance(line) for line in text.split("\n")), default=0)
+            frame.setMaximumWidth(min(620, longest + 72))
+            frame.setMinimumWidth(min(frame.maximumWidth(), 420))
             row_layout.addStretch(1)
             row_layout.addWidget(frame)
         else:
-            row_layout.addWidget(frame)
-            row_layout.addStretch(1)
+            frame_layout.setContentsMargins(2, 2, 2, 2)
+            row_layout.addWidget(frame, 1)
         self.messages.insertWidget(max(0, self.messages.count() - 1), row)
+        self.scroll_to_bottom()
         return label
 
     def refresh_chats(self) -> None:
@@ -1041,6 +1113,9 @@ class MainWindow(QMainWindow):
     def add_token(self, token: str) -> None:
         self.answer += token
         self.answer_label.setText(self.answer)
+        bar = self.scroll.verticalScrollBar()
+        if bar.maximum() - bar.value() < 120:
+            bar.setValue(bar.maximum())
 
     def chat_done(self, stats: dict) -> None:
         if self.answer:
