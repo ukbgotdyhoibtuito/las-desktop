@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.spec
+data/
+runtime/ollama/*.exe
+runtime/ollama/*.dll
+runtime/ollama/*.json
+runtime/ollama/*.lib
+runtime/ollama/*.zip
