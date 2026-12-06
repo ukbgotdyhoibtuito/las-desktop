@@ -1,39 +1,44 @@
 # Local AI Studio Desktop
 
-New, independent Windows desktop application. The previous web app's agent mode is a functional reference only; its interface and implementation are not reused.
+Windows용 독립형 로컬 AI 데스크톱 앱의 첫 번째 개발 단계입니다. 기존 웹 앱을 포팅하지 않았으며, 과거 프로젝트에서는 에이전트 모드의 기능적 아이디어만 참고합니다. UI와 코드는 새로 설계합니다.
 
-## First milestone
-- Native PySide6 desktop shell with a slide-out navigation drawer.
-- Local Ollama runtime started on loopback only.
-- App-owned model directory and streaming local chat.
-- SQLite chat/settings persistence and a permission-gate foundation.
+## 현재 포함된 기능
+- PySide6 기반 네이티브 데스크톱 창과 햄버거 슬라이드 메뉴
+- Ollama 앱 전용 프로세스 연결 및 로컬 채팅 스트리밍
+- 모델 목록, 사용자 요청에 의한 모델 다운로드·삭제·선택
+- 대화 저장과 기록 복원
+- 다크·라이트 테마
+- 앱 내부 데이터 초기화
+- 첫 토큰 지연 및 토큰 처리량 표시(추론 엔진이 제공하는 값 기준)
 
-Later milestones: full agent tool execution, per-action approvals, projects and memory, PDF/file understanding, image generation/processing, transcription, benchmarking and Windows packaging.
+아직 포함되지 않은 기능: 에이전트 계획·도구 실행 UI, 파일 작업 승인 대화상자, 프로젝트/메모리 관리, PDF/이미지/자막 기능, 이미지 생성·편집. 이 기능은 후속 단계에서 구현하며 완성된 것으로 표시하지 않습니다.
 
-## Portable storage
-All application-managed data is stored below `data/` beside the executable/source:
-- `data/studio.sqlite3`: chats, settings, memories, projects and audit records.
-- `data/models/ollama/`: models downloaded by this app.
-- `data/attachments/`, `data/outputs/`, `data/cache/`, `data/logs/`, `data/tmp/`.
+## 설치 및 실행
+1. Windows 10/11 64비트와 Python 3.11 이상이 필요합니다.
+2. `setup.bat`을 한 번 실행합니다.
+3. 앱 전용 Ollama Windows 런타임 파일을 `runtime/ollama/`에 배치합니다. 전체 런타임 파일이 필요하며 `ollama.exe` 하나만 복사해서는 안 됩니다. 자세한 내용은 `runtime/ollama/README.txt`를 확인하세요.
+4. `run.bat`을 실행합니다.
+5. 앱의 모델 관리 화면에서 로컬 엔진을 시작하고, 모델 이름을 직접 입력해 다운로드합니다.
 
-The app does not silently redirect data into AppData, LocalAppData, Documents, a browser profile or a cloud service. It refuses to start if its own folder is not writable.
+모델 다운로드에는 사용자가 시작한 인터넷 연결이 필요합니다. 다운로드한 모델이 준비되면 대화 추론은 로컬에서 동작합니다.
 
-Deleting the **whole application folder** removes the app-managed data. Deleting only the executable does not remove sibling data files. This is logical deletion, not a guarantee of forensic erasure from SSD wear-levelling, Windows paging, antivirus records or backups.
+## 데이터 저장 정책
+모든 앱 관리 데이터는 실행 파일과 같은 폴더의 `data/` 아래에 저장됩니다.
 
-## Runtime policy
-The app starts its own Ollama process on `127.0.0.1:11435`, sets `OLLAMA_MODELS` to the app-owned model directory, and disables cloud features with `OLLAMA_NO_CLOUD=1`. Model downloads occur only after the user explicitly starts them.
+- `data/studio.sqlite3`: 대화와 설정
+- `data/models/ollama/`: 다운로드된 모델
+- `data/attachments/`, `data/outputs/`: 향후 첨부/결과 데이터
+- `data/logs/`, `data/cache/`, `data/tmp/`: 앱 로그·캐시·임시파일
+- `data/runtime_home/`: 앱 전용 런타임 프로필과 설정
 
-## Run from source
-Requires Windows 10/11 and Python 3.11+.
+시스템 전체 Ollama 서비스, AppData, Documents, 브라우저 저장소 또는 클라우드 저장소로 자동 대체하지 않습니다. 앱 폴더가 쓰기 불가하면 시작을 중단합니다. 반드시 OneDrive 같은 동기화 폴더 밖의 쓰기 가능한 위치에서 실행하세요.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python -m las_desktop
-```
+**앱을 제거할 때는 실행 파일만 지우지 말고 앱 폴더 전체를 삭제해야 합니다.** 모델과 설정은 실행 파일 옆의 별도 `data/` 폴더에 있으므로 EXE만 삭제하면 데이터 폴더는 남습니다. 앱의 데이터 초기화 메뉴는 `data/`를 제거합니다. 이는 일반적인 파일 삭제이며 SSD 웨어 레벨링, Windows 페이지 파일/스냅샷, 백업 또는 보안 프로그램 기록까지 포렌식 수준으로 지운다는 뜻은 아닙니다.
 
-Put the Ollama executable in `runtime/ollama/ollama.exe` or make it available on PATH. Run from a writable extracted folder, not Program Files.
+## 로컬 엔진 경계
+앱은 `runtime/ollama/ollama.exe`만 실행하며 시스템 PATH의 Ollama에 자동 연결하지 않습니다. 엔진은 `127.0.0.1:11435`에만 바인딩하고 모델 저장 위치를 앱 내부로 지정합니다. 포트가 이미 사용 중이면 기존 프로세스에 연결하지 않고 중단합니다. 클라우드 추론 기능은 이 앱에서 사용하지 않습니다.
 
-## Scope
-Image generation, media processing, transcription, and the full agent execution loop are not yet implemented in this first milestone and will be added in later iterations. See `docs/SECURITY.md`.
+GPU 가속은 앱 UI가 직접 구현하는 것이 아니라 앱 전용 Ollama 런타임과 PC 드라이버가 지원하는 백엔드에 따릅니다. 지원되지 않는 장치는 CPU로 실행될 수 있으며, PC마다 속도와 실행 가능한 모델 크기는 달라집니다.
+
+## Windows 실행 파일
+GitHub Actions의 Windows 패키지 워크플로는 PyInstaller 실행 파일을 빌드하고 ZIP 아티팩트로 올리도록 구성됩니다. Ollama 런타임은 별도 배포 구성요소이며 이 소스 저장소에 포함하지 않습니다.
