@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import os
 import random
 import shutil
 import sqlite3
@@ -8,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -22,7 +23,7 @@ from engine_runtime import (
     LocalEngine, ModelDownloadWorker, list_local_models, list_local_projectors,
     prepare_storage,
 )
-from agent_runtime import ApprovalRequest, AgentWorker, WORKSPACE
+from agent_runtime import SKIP_DIRECTORIES, TEXT_EXTENSIONS, ApprovalRequest, AgentWorker, WORKSPACE
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 PALETTES = {
@@ -60,6 +61,7 @@ QLabel#CardTitle{font-size:11pt;font-weight:600;}
 QFrame#Divider{background:@border;border:0;max-height:1px;min-height:1px;}
 QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;}
 QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
+QPlainTextEdit{background:@surface2;border:1px solid @border;border-radius:10px;padding:8px;selection-background-color:@accent;}
 QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
 QFrame#BubbleAssistant{background:transparent;border:0;}
 QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padding:7px 14px;color:@text;}
@@ -322,6 +324,7 @@ class MainWindow(QMainWindow):
         self.history.itemClicked.connect(self.open_chat)
         side.addWidget(self.history, 1)
         side.addSpacing(6)
+        side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
         divider = QFrame()
         divider.setObjectName("Divider")
@@ -360,7 +363,9 @@ class MainWindow(QMainWindow):
         self.chat_page_widget = self.chat_page()
         self.model_page = self.models_page()
         self.settings_page = self.settings_screen()
+        self.library_page_widget = self.library_page()
         self.stack.addWidget(self.chat_page_widget)
+        self.stack.addWidget(self.library_page_widget)
         self.stack.addWidget(self.model_page)
         self.stack.addWidget(self.settings_page)
         shell.addWidget(column, 1)
@@ -496,6 +501,126 @@ class MainWindow(QMainWindow):
     def scroll_to_bottom(self) -> None:
         bar = self.scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
+
+    def library_page(self) -> QWidget:
+        page, layout = self.page_shell("라이브러리", "대화에 올린 이미지와 에이전트 작업공간의 파일을 한곳에서 봅니다.")
+        tabs = QHBoxLayout()
+        tabs.setSpacing(8)
+        self.lib_group = QButtonGroup(self)
+        self.lib_group.setExclusive(True)
+        self.lib_tabs = []
+        for index, label in enumerate(("이미지", "작업공간 파일")):
+            chip = QPushButton(label)
+            chip.setObjectName("Chip")
+            chip.setCheckable(True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda checked=False, i=index: self.lib_stack.setCurrentIndex(i))
+            self.lib_group.addButton(chip)
+            self.lib_tabs.append(chip)
+            tabs.addWidget(chip)
+        self.lib_tabs[0].setChecked(True)
+        tabs.addStretch(1)
+        self.lib_count = QLabel("")
+        self.lib_count.setObjectName("Muted")
+        tabs.addWidget(self.lib_count)
+        refresh = QPushButton("새로고침")
+        refresh.clicked.connect(lambda checked=False: self.refresh_library())
+        tabs.addWidget(refresh)
+        open_folder = QPushButton("폴더 열기")
+        open_folder.clicked.connect(lambda checked=False: self.open_library_folder())
+        tabs.addWidget(open_folder)
+        layout.addLayout(tabs)
+
+        self.lib_stack = QStackedWidget()
+        image_card, image_box = self.card("이미지", "더블클릭하면 기본 이미지 뷰어로 열려요. 첨부·화면 캡처 이미지가 모여 있어요.")
+        self.lib_images = QListWidget()
+        self.lib_images.setViewMode(QListWidget.ViewMode.IconMode)
+        self.lib_images.setIconSize(QSize(150, 110))
+        self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.lib_images.setMovement(QListWidget.Movement.Static)
+        self.lib_images.setSpacing(8)
+        self.lib_images.setWordWrap(True)
+        self.lib_images.itemDoubleClicked.connect(self.open_library_item)
+        image_box.addWidget(self.lib_images, 1)
+        self.lib_stack.addWidget(image_card)
+
+        file_card, file_box = self.card("작업공간 파일", "에이전트가 읽고 쓰는 앱 내부 작업공간입니다. 오른쪽에서 내용을 미리 볼 수 있어요.")
+        file_row = QHBoxLayout()
+        file_row.setSpacing(10)
+        self.lib_files = QListWidget()
+        self.lib_files.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
+        file_row.addWidget(self.lib_files, 2)
+        self.lib_preview = QPlainTextEdit()
+        self.lib_preview.setReadOnly(True)
+        self.lib_preview.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
+        self.lib_preview.setPlaceholderText("왼쪽에서 파일을 고르면 내용이 보여요.")
+        file_row.addWidget(self.lib_preview, 3)
+        file_box.addLayout(file_row, 1)
+        self.lib_stack.addWidget(file_card)
+        layout.addWidget(self.lib_stack, 1)
+        for button in page.findChildren(QPushButton):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        return page
+
+    def refresh_library(self) -> None:
+        image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+        self.lib_images.clear()
+        folder = DATA / "attachments"
+        images = []
+        if folder.is_dir():
+            images = [path for path in folder.iterdir() if path.is_file() and path.suffix.lower() in image_suffixes]
+            images.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+        for path in images[:200]:
+            pixmap = QPixmap(str(path))
+            item = QListWidgetItem(path.name)
+            if not pixmap.isNull():
+                item.setIcon(QIcon(pixmap.scaled(
+                    150, 110, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            item.setSizeHint(QSize(166, 150))
+            self.lib_images.addItem(item)
+        self.lib_files.clear()
+        self.lib_preview.clear()
+        files = []
+        if WORKSPACE.is_dir():
+            root = WORKSPACE.resolve()
+            for current, dirs, names in os.walk(root):
+                dirs[:] = [name for name in dirs if name not in SKIP_DIRECTORIES and not name.startswith(".")]
+                for name in names:
+                    target = Path(current) / name
+                    if not target.is_symlink():
+                        files.append(target.relative_to(root).as_posix())
+                if len(files) >= 500:
+                    break
+        for relative in sorted(files)[:500]:
+            self.lib_files.addItem(relative)
+        self.lib_count.setText(f"이미지 {len(images)}개 · 파일 {len(files)}개")
+
+    def preview_library_file(self, item) -> None:
+        if item is None:
+            self.lib_preview.clear()
+            return
+        target = (WORKSPACE / item.text()).resolve()
+        try:
+            target.relative_to(WORKSPACE.resolve())
+            if target.suffix.lower() not in TEXT_EXTENSIONS:
+                self.lib_preview.setPlainText("미리보기를 지원하지 않는 파일 형식입니다.")
+            elif target.stat().st_size > 256 * 1024:
+                self.lib_preview.setPlainText("파일이 커서 미리보기를 생략했습니다. (256KB 초과)")
+            else:
+                self.lib_preview.setPlainText(target.read_text(encoding="utf-8", errors="replace"))
+        except (ValueError, OSError) as exc:
+            self.lib_preview.setPlainText(f"열 수 없습니다: {exc}")
+
+    def open_library_item(self, item: QListWidgetItem) -> None:
+        path = item.data(Qt.ItemDataRole.UserRole)
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def open_library_folder(self) -> None:
+        folder = DATA / "attachments" if self.lib_stack.currentIndex() == 0 else WORKSPACE
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def page_shell(self, title: str, subtitle: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
@@ -672,11 +797,13 @@ class MainWindow(QMainWindow):
 
 
     def navigate(self, key: str) -> None:
-        pages = {"chat": self.chat_page_widget, "models": self.model_page, "settings": self.settings_page}
+        pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "models": self.model_page, "settings": self.settings_page}
         self.stack.setCurrentWidget(pages[key])
         self.nav_buttons[key].setChecked(True)
         if key == "models":
             self.refresh_models()
+        elif key == "library":
+            self.refresh_library()
         elif key == "chat":
             self.update_welcome_hint()
 
