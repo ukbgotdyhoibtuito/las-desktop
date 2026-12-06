@@ -19,7 +19,7 @@ from engine_runtime import (
     LocalEngine, ModelDownloadWorker, list_local_models, list_local_projectors,
     prepare_storage,
 )
-from agent_runtime import AgentApproval, AgentWorker, WORKSPACE
+from agent_runtime import ApprovalRequest, AgentWorker, WORKSPACE
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 DARK = """
@@ -864,7 +864,7 @@ class MainWindow(QMainWindow):
     def agent_activity(self, message: str) -> None:
         self.status.setText(message)
 
-    def agent_approval(self, request: AgentApproval) -> None:
+    def agent_approval(self, request: ApprovalRequest) -> None:
         dialog = QMessageBox(self)
         dialog.setWindowTitle("에이전트 작업 승인")
         dialog.setIcon(QMessageBox.Icon.Question)
