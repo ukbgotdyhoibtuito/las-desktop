@@ -30,7 +30,7 @@ LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def prepare_storage() -> None:
     folders = (DATA, MODEL_DIR, DATA / "attachments", DATA / "outputs",
-               DATA / "cache", TEMP_DIR, LOG_DIR, DATA / "runtime_home")
+               DATA / "cache", TEMP_DIR, LOG_DIR, DATA / "runtime_home", DATA / "workspace")
     try:
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
@@ -131,7 +131,7 @@ class HuggingFaceCatalogWorker(QThread):
             for item in payload.get("siblings", []):
                 name = item.get("rfilename", "")
                 lower = name.lower()
-                if not lower.endswith(".gguf") or "mmproj" in lower:
+                if not lower.endswith(".gguf"):
                     continue
                 if re.search(r"-\d{5}-of-\d{5}\.gguf$", lower):
                     continue
@@ -143,7 +143,7 @@ class HuggingFaceCatalogWorker(QThread):
             if not files:
                 self.completed.emit(
                     False,
-                    "단일 GGUF 모델 파일을 찾지 못했습니다. 분할 GGUF와 mmproj 파일은 아직 지원하지 않습니다.",
+                    "GGUF 모델 또는 mmproj 비전 인코더 파일을 찾지 못했습니다. 분할 GGUF는 아직 지원하지 않습니다.",
                     [],
                 )
                 return
@@ -222,6 +222,7 @@ class LocalEngine:
     def __init__(self):
         self.process: subprocess.Popen | None = None
         self.model_path: Path | None = None
+        self.projector_path: Path | None = None
         self.backend = ""
         self.lock = threading.RLock()
 
@@ -266,7 +267,7 @@ class LocalEngine:
             str(executable), "--model", str(model_path),
             "--host", HOST, "--port", str(PORT),
             "--alias", API_MODEL, "--ctx-size", "8192",
-            "--n-gpu-layers", "999", "--flash-attn", "auto", "--jinja",
+            "--n-gpu-layers", "auto", "--fit", "on", "--flash-attn", "auto", "--jinja",
         ]
         if projector_path is not None:
             command.extend(["--mmproj", str(projector_path)])
@@ -358,14 +359,17 @@ class LocalEngine:
 class EngineStartWorker(QThread):
     completed = Signal(bool, str)
 
-    def __init__(self, engine: LocalEngine, model_path: Path):
+    def __init__(
+        self, engine: LocalEngine, model_path: Path, projector_path: Path | None = None
+    ):
         super().__init__()
         self.engine = engine
         self.model_path = model_path
+        self.projector_path = projector_path
 
     def run(self) -> None:
         try:
-            self.completed.emit(True, self.engine.start(self.model_path))
+            self.completed.emit(True, self.engine.start(self.model_path, self.projector_path))
         except Exception as exc:
             self.completed.emit(False, str(exc))
 

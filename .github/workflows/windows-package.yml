@@ -7,6 +7,8 @@ on:
     paths:
       - "las_desktop.py"
       - "engine_runtime.py"
+      - "agent_runtime.py"
+      - "vision_runtime.py"
       - "requirements.txt"
       - "scripts/prepare-engine.ps1"
       - ".github/workflows/windows-package.yml"
@@ -34,7 +36,7 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py engine_runtime.py
+          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py
 
       - name: Build portable desktop application
         run: |
