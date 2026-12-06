@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import html
 import shutil
 import sqlite3
 import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -22,34 +24,148 @@ from engine_runtime import (
 from agent_runtime import ApprovalRequest, AgentWorker, WORKSPACE
 from vision_runtime import ScreenCaptureOverlay, import_image
 
-DARK = """
-QWidget{background:#191a1d;color:#e8e9ed;font:10pt 'Segoe UI';}
-QFrame#Top{background:#202226;border-bottom:1px solid #35373c;}
-QFrame#Drawer{background:#202226;border-right:1px solid #383a40;}
-QFrame#Composer,QFrame#BubbleAssistant{background:#25272c;border:1px solid #383a40;border-radius:12px;}
-QFrame#BubbleUser{background:#304c87;border-radius:12px;}
-QPushButton{background:#2a2d33;border:1px solid #41444c;border-radius:8px;padding:8px 12px;}
-QPushButton:hover{background:#353941;} QPushButton#Primary{background:#3e65b7;border:0;color:white;font-weight:600;}
-QPushButton#Nav{border:0;text-align:left;background:transparent;padding:10px;} QPushButton#Nav:hover{background:#30333a;}
-QLineEdit,QPlainTextEdit,QComboBox,QListWidget{background:#202226;border:1px solid #41444c;border-radius:8px;padding:8px;}
-QLabel#Muted{color:#a5a9b3;} QLabel#Title{font-size:16pt;font-weight:650;}
-QScrollArea{border:0;background:transparent;} QProgressBar{border:1px solid #41444c;border-radius:5px;text-align:center;}
-QProgressBar::chunk{background:#557fda;border-radius:4px;}
+PALETTES = {
+    "dark": dict(
+        bg="#111214", side="#16171a", surface="#1a1b1f", surface2="#212227", hover="#272830",
+        border="#2c2e35", text="#e8e9ed", muted="#8e929c", accent="#6b8bff", accentHover="#839dff",
+        accentDis="#33406e", accentSoft="rgba(107,139,255,0.16)", userbg="#232c47",
+        danger="#ef6b63", dangerSoft="rgba(239,107,99,0.14)",
+    ),
+    "light": dict(
+        bg="#f7f8fa", side="#eff1f5", surface="#ffffff", surface2="#f2f4f7", hover="#e8ebf1",
+        border="#e0e3ea", text="#1c1f26", muted="#6b7280", accent="#4a67ea", accentHover="#3d58d4",
+        accentDis="#aab6ef", accentSoft="rgba(74,103,234,0.12)", userbg="#e3eaff",
+        danger="#d9453c", dangerSoft="rgba(217,69,60,0.10)",
+    ),
+}
+
+QSS_TEMPLATE = """
+* { font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif; font-size:10pt; }
+QWidget{color:@text;}
+QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background:@bg;}
+QLabel{background:transparent;}
+QFrame#Sidebar{background:@side;border:0;border-right:1px solid @border;}
+QFrame#Top{background:@bg;border:0;border-bottom:1px solid @border;}
+QLabel#Logo{background:@accent;color:white;border-radius:9px;font-size:14pt;}
+QLabel#Brand{font-size:11.5pt;font-weight:600;}
+QLabel#Title{font-size:18pt;font-weight:600;}
+QLabel#PageTitle{font-size:13pt;font-weight:600;}
+QLabel#Muted{color:@muted;}
+QLabel#Section{color:@muted;font-size:8.5pt;font-weight:600;padding:12px 4px 4px 4px;}
+QLabel#Pill{background:@surface2;border:1px solid @border;border-radius:12px;padding:4px 12px;color:@muted;}
+QFrame#Card{background:@surface;border:1px solid @border;border-radius:14px;}
+QFrame#Card QLabel{background:transparent;}
+QLabel#CardTitle{font-size:11pt;font-weight:600;}
+QFrame#Divider{background:@border;border:0;max-height:1px;min-height:1px;}
+QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;}
+QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
+QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
+QFrame#BubbleAssistant{background:transparent;border:0;}
+QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padding:7px 14px;color:@text;}
+QPushButton:hover{background:@hover;}
+QPushButton:pressed{background:@border;}
+QPushButton:disabled{color:@muted;background:@surface;}
+QPushButton#Primary{background:@accent;border:0;color:white;font-weight:600;}
+QPushButton#Primary:hover{background:@accentHover;}
+QPushButton#Primary:disabled{background:@accentDis;color:#d8def8;}
+QPushButton#Send{background:@accent;border:0;border-radius:17px;color:white;font-size:13pt;font-weight:700;padding:0 4px;}
+QPushButton#Send:hover{background:@accentHover;}
+QPushButton#Ghost{background:transparent;border:0;color:@muted;padding:6px 10px;border-radius:8px;}
+QPushButton#Ghost:hover{background:@hover;color:@text;}
+QPushButton#Chip{background:transparent;border:1px solid @border;border-radius:15px;padding:5px 13px;color:@muted;}
+QPushButton#Chip:hover{background:@hover;}
+QPushButton#Chip:checked{background:@accentSoft;border-color:@accent;color:@accent;}
+QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:9px;color:@muted;}
+QPushButton#Nav:hover{background:@hover;color:@text;}
+QPushButton#Nav:checked{background:@surface2;color:@text;font-weight:600;}
+QPushButton#Danger{background:transparent;border:1px solid @danger;color:@danger;}
+QPushButton#Danger:hover{background:@dangerSoft;}
+QLineEdit,QComboBox{background:@surface2;border:1px solid @border;border-radius:9px;padding:6px 10px;min-height:22px;}
+QLineEdit:focus,QComboBox:focus{border-color:@accent;}
+QComboBox::drop-down{border:0;width:28px;}
+QComboBox::down-arrow{image:url(@arrow);width:12px;height:12px;}
+QComboBox QAbstractItemView{background:@surface;border:1px solid @border;selection-background-color:@accentSoft;selection-color:@text;outline:0;padding:4px;}
+QListWidget{background:transparent;border:0;outline:0;}
+QListWidget::item{padding:8px 10px;border-radius:8px;}
+QListWidget::item:hover{background:@hover;}
+QListWidget::item:selected{background:@surface2;color:@text;}
+QFrame#Card QListWidget{background:@surface2;border:1px solid @border;border-radius:10px;padding:4px;}
+QProgressBar{background:@surface2;border:0;border-radius:4px;min-height:8px;max-height:8px;color:transparent;}
+QProgressBar::chunk{background:@accent;border-radius:4px;}
+QScrollArea{border:0;background:transparent;}
+QScrollBar:vertical{background:transparent;width:12px;margin:2px;}
+QScrollBar::handle:vertical{background:@border;border-radius:4px;min-height:32px;}
+QScrollBar::handle:vertical:hover{background:@muted;}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;width:0;}
+QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical{background:transparent;}
+QToolTip{background:@surface2;color:@text;border:1px solid @border;padding:5px 8px;}
+QDialog,QMessageBox{background:@surface;}
+QMessageBox QPushButton{min-width:86px;}
+QTextEdit{background:@surface2;border:1px solid @border;border-radius:8px;}
 """
-LIGHT = """
-QWidget{background:#f5f6f8;color:#202228;font:10pt 'Segoe UI';}
-QFrame#Top{background:#ffffff;border-bottom:1px solid #d9dce2;}
-QFrame#Drawer{background:#ffffff;border-right:1px solid #d9dce2;}
-QFrame#Composer,QFrame#BubbleAssistant{background:#ffffff;border:1px solid #d9dce2;border-radius:12px;}
-QFrame#BubbleUser{background:#dce8ff;border-radius:12px;}
-QPushButton{background:#ffffff;border:1px solid #d5d8df;border-radius:8px;padding:8px 12px;}
-QPushButton:hover{background:#eef1f6;} QPushButton#Primary{background:#3167c8;border:0;color:white;font-weight:600;}
-QPushButton#Nav{border:0;text-align:left;background:transparent;padding:10px;} QPushButton#Nav:hover{background:#edf0f5;}
-QLineEdit,QPlainTextEdit,QComboBox,QListWidget{background:#ffffff;border:1px solid #d5d8df;border-radius:8px;padding:8px;}
-QLabel#Muted{color:#687080;} QLabel#Title{font-size:16pt;font-weight:650;}
-QScrollArea{border:0;background:transparent;} QProgressBar{border:1px solid #d5d8df;border-radius:5px;text-align:center;}
-QProgressBar::chunk{background:#4c79cf;border-radius:4px;}
-"""
+
+
+def build_qss(theme: str, arrow_url: str) -> str:
+    colors = dict(PALETTES.get(theme, PALETTES["dark"]), arrow=arrow_url)
+    css = QSS_TEMPLATE
+    for key in sorted(colors, key=len, reverse=True):
+        css = css.replace("@" + key, colors[key])
+    return css
+
+
+def make_arrow_icon(theme: str) -> str:
+    folder = DATA / "cache" / "ui"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"chevron-{theme}.png"
+    pixmap = QPixmap(24, 24)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor(PALETTES[theme]["muted"]), 2.4, Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.drawPolyline([QPointF(6, 9), QPointF(12, 15), QPointF(18, 9)])
+    painter.end()
+    pixmap.save(str(path), "PNG")
+    return path.as_posix()
+
+
+class StatusPill(QLabel):
+    """상태 문구 앞의 ●/○ 를 색 점으로 바꿔 보여주는 알약 라벨."""
+
+    def __init__(self, text: str = ""):
+        super().__init__()
+        self.setObjectName("Pill")
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setMaximumWidth(460)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        plain = text.strip()
+        dot = ""
+        if plain[:1] in ("●", "○"):
+            ok = plain[0] == "●"
+            bad = "실패" in plain or "오류" in plain
+            color = "#3ecf8e" if ok else ("#ef6b63" if bad else "#8e929c")
+            dot = f'<span style="color:{color}">●</span>&nbsp;&nbsp;'
+            plain = plain[1:].strip()
+        super().setText(dot + html.escape(plain))
+        self.setToolTip(plain)
+
+def set_dark_title_bar(window: QWidget, dark: bool) -> None:
+    """Windows 10/11 에서 제목 표시줄을 앱 테마에 맞춘다. 다른 OS에서는 아무것도 하지 않는다."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        hwnd = int(window.winId())
+        value = ctypes.c_int(1 if dark else 0)
+        for attribute in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        pass
+
 
 
 def connect_db() -> sqlite3.Connection:
@@ -154,77 +270,98 @@ class MainWindow(QMainWindow):
 
     def build(self) -> None:
         base = QWidget()
+        base.setObjectName("Root")
         self.setCentralWidget(base)
-        root = QVBoxLayout(base)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        shell = QHBoxLayout(base)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
 
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setFixedWidth(256)
+        side = QVBoxLayout(self.sidebar)
+        side.setContentsMargins(14, 16, 14, 14)
+        side.setSpacing(4)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(4, 0, 0, 0)
+        brand_row.setSpacing(10)
+        logo = QLabel("✳")
+        logo.setObjectName("Logo")
+        logo.setFixedSize(32, 32)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_row.addWidget(logo)
+        name = QLabel("Local AI Studio")
+        name.setObjectName("Brand")
+        brand_row.addWidget(name, 1)
+        side.addLayout(brand_row)
+        side.addSpacing(14)
+        new_chat = QPushButton("＋  새 대화")
+        new_chat.setObjectName("Primary")
+        new_chat.setMinimumHeight(38)
+        new_chat.setCursor(Qt.CursorShape.PointingHandCursor)
+        new_chat.clicked.connect(lambda checked=False: self.new_chat())
+        side.addWidget(new_chat)
+        side.addSpacing(8)
+        self.nav_buttons = {}
+        nav_group = QButtonGroup(self)
+        nav_group.setExclusive(True)
+        for key, label in (("chat", "대화"), ("models", "모델 관리"), ("settings", "설정")):
+            button = QPushButton(label)
+            button.setObjectName("Nav")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, target=key: self.navigate(target))
+            nav_group.addButton(button)
+            self.nav_buttons[key] = button
+            side.addWidget(button)
+        self.nav_buttons["chat"].setChecked(True)
+        section = QLabel("최근 대화")
+        section.setObjectName("Section")
+        side.addWidget(section)
+        self.history = QListWidget()
+        self.history.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.history.itemClicked.connect(self.open_chat)
+        side.addWidget(self.history, 1)
+        shell.addWidget(self.sidebar)
+
+        column = QWidget()
+        column_layout = QVBoxLayout(column)
+        column_layout.setContentsMargins(0, 0, 0, 0)
+        column_layout.setSpacing(0)
         top = QFrame()
         top.setObjectName("Top")
         top_row = QHBoxLayout(top)
-        top_row.setContentsMargins(14, 8, 14, 8)
-        menu = QPushButton("☰")
-        menu.setFixedSize(38, 36)
-        menu.clicked.connect(self.drawer_open)
-        top_row.addWidget(menu)
-        brand = QLabel("✳  Local AI Studio")
-        brand.setStyleSheet("font-weight:650;font-size:12pt")
-        top_row.addWidget(brand)
+        top_row.setContentsMargins(12, 9, 18, 9)
+        top_row.setSpacing(10)
+        self.menu_button = QPushButton("☰")
+        self.menu_button.setObjectName("Ghost")
+        self.menu_button.setFixedSize(36, 34)
+        self.menu_button.setToolTip("사이드바 접기/펴기")
+        self.menu_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.menu_button.clicked.connect(self.toggle_sidebar)
+        top_row.addWidget(self.menu_button)
+        self.top_brand = QLabel("Local AI Studio")
+        self.top_brand.setObjectName("Brand")
+        self.top_brand.hide()
+        top_row.addWidget(self.top_brand)
         top_row.addStretch(1)
         self.model_box = QComboBox()
-        self.model_box.setMinimumWidth(210)
+        self.model_box.setMinimumWidth(240)
         self.model_box.currentTextChanged.connect(self.set_model)
         top_row.addWidget(self.model_box)
-        self.status = QLabel("○ 모델 미선택")
-        self.status.setObjectName("Muted")
+        self.status = StatusPill("○ 모델 미선택")
         top_row.addWidget(self.status)
-        root.addWidget(top)
+        column_layout.addWidget(top)
 
         self.stack = QStackedWidget()
-        root.addWidget(self.stack, 1)
+        column_layout.addWidget(self.stack, 1)
         self.chat_page_widget = self.chat_page()
         self.model_page = self.models_page()
         self.settings_page = self.settings_screen()
         self.stack.addWidget(self.chat_page_widget)
         self.stack.addWidget(self.model_page)
         self.stack.addWidget(self.settings_page)
-
-        self.scrim = QFrame(base)
-        self.scrim.setStyleSheet("background:rgba(0,0,0,145)")
-        self.scrim.hide()
-        self.scrim.mousePressEvent = lambda event: self.drawer_close()
-        self.drawer = QFrame(base)
-        self.drawer.setObjectName("Drawer")
-        self.drawer.setFixedWidth(270)
-        self.drawer.hide()
-        drawer_layout = QVBoxLayout(self.drawer)
-        drawer_layout.setContentsMargins(14, 14, 14, 14)
-        drawer_layout.setSpacing(7)
-        row = QHBoxLayout()
-        mark = QLabel("✳")
-        mark.setStyleSheet("font-size:20pt;color:#6188ef")
-        row.addWidget(mark)
-        title = QLabel("Local AI Studio")
-        title.setStyleSheet("font-weight:650;font-size:12pt")
-        row.addWidget(title)
-        row.addStretch(1)
-        close = QPushButton("×")
-        close.clicked.connect(self.drawer_close)
-        row.addWidget(close)
-        drawer_layout.addLayout(row)
-        new_chat = QPushButton("＋  새 대화")
-        new_chat.setObjectName("Primary")
-        new_chat.clicked.connect(lambda: (self.new_chat(), self.drawer_close()))
-        drawer_layout.addWidget(new_chat)
-        for key, label in (("chat", "대화"), ("models", "모델 관리"), ("settings", "설정")):
-            button = QPushButton(label)
-            button.setObjectName("Nav")
-            button.clicked.connect(lambda checked=False, target=key: self.navigate(target))
-            drawer_layout.addWidget(button)
-        drawer_layout.addWidget(QLabel("최근 대화"))
-        self.history = QListWidget()
-        self.history.itemClicked.connect(self.open_chat)
-        drawer_layout.addWidget(self.history, 1)
+        shell.addWidget(column, 1)
 
     def chat_page(self) -> QWidget:
         page = QWidget()
@@ -380,34 +517,41 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
         return page
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        if self.scrim.isVisible():
-            self.scrim.setGeometry(self.centralWidget().rect())
-        if self.drawer.isVisible():
-            self.drawer.setGeometry(0, 0, self.drawer.width(), self.centralWidget().height())
-
-    def drawer_open(self) -> None:
-        self.scrim.setGeometry(self.centralWidget().rect())
-        self.scrim.show()
-        self.drawer.setGeometry(0, 0, self.drawer.width(), self.centralWidget().height())
-        self.drawer.show()
-        self.scrim.raise_()
-        self.drawer.raise_()
-
-    def drawer_close(self) -> None:
-        self.drawer.hide()
-        self.scrim.hide()
+    def toggle_sidebar(self) -> None:
+        show = not self.sidebar.isVisible()
+        self.sidebar.setVisible(show)
+        self.top_brand.setVisible(not show)
 
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "models": self.model_page, "settings": self.settings_page}
         self.stack.setCurrentWidget(pages[key])
-        self.drawer_close()
+        self.nav_buttons[key].setChecked(True)
         if key == "models":
             self.refresh_models()
 
     def apply_theme(self) -> None:
-        QApplication.instance().setStyleSheet(DARK if self.theme == "dark" else LIGHT)
+        app = QApplication.instance()
+        app.setStyle("Fusion")
+        theme = self.theme if self.theme in PALETTES else "dark"
+        try:
+            arrow = make_arrow_icon(theme)
+        except OSError:
+            arrow = ""
+        colors = PALETTES[theme]
+        palette = QPalette()
+        for role, key in (
+            (QPalette.ColorRole.Window, "bg"), (QPalette.ColorRole.Base, "surface2"),
+            (QPalette.ColorRole.AlternateBase, "surface"), (QPalette.ColorRole.Button, "surface2"),
+            (QPalette.ColorRole.WindowText, "text"), (QPalette.ColorRole.Text, "text"),
+            (QPalette.ColorRole.ButtonText, "text"), (QPalette.ColorRole.ToolTipBase, "surface2"),
+            (QPalette.ColorRole.ToolTipText, "text"), (QPalette.ColorRole.PlaceholderText, "muted"),
+            (QPalette.ColorRole.Highlight, "accent"),
+        ):
+            palette.setColor(role, QColor(colors[key]))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        app.setPalette(palette)
+        app.setStyleSheet(build_qss(theme, arrow))
+        set_dark_title_bar(self, theme == "dark")
 
     def change_theme(self) -> None:
         self.theme = self.theme_box.currentData()
