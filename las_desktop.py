@@ -1,33 +1,22 @@
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import socket
 import sqlite3
-import subprocess
 import sys
-import threading
 import time
-from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener
 
-from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
+    QVBoxLayout, QWidget,
 )
 
-APP_ROOT = Path(sys.argv[0]).resolve().parent
-DATA = APP_ROOT / "data"
-MODELS = DATA / "models" / "ollama"
-DB_PATH = DATA / "studio.sqlite3"
-HOST = "127.0.0.1"
-PORT = 11435
-BASE_URL = f"http://{HOST}:{PORT}"
-OPENER = build_opener(ProxyHandler({}))
+from engine_runtime import (
+    DATA, MODEL_DIR, ChatWorker, EngineStartWorker, HuggingFaceCatalogWorker,
+    LocalEngine, ModelDownloadWorker, list_local_models, prepare_storage,
+)
 
 DARK = """
 QWidget{background:#191a1d;color:#e8e9ed;font:10pt 'Segoe UI';}
@@ -58,340 +47,661 @@ QScrollArea{border:0;background:transparent;} QProgressBar{border:1px solid #d5d
 QProgressBar::chunk{background:#4c79cf;border-radius:4px;}
 """
 
-def prepare_storage():
-    try:
-        for p in (DATA, MODELS, DATA/"attachments", DATA/"outputs", DATA/"cache", DATA/"logs",
-                  DATA/"tmp", DATA/"runtime_home"/"AppData"/"Roaming",
-                  DATA/"runtime_home"/"AppData"/"Local"):
-            p.mkdir(parents=True, exist_ok=True)
-        probe = DATA/".write-check"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-    except OSError as exc:
-        raise RuntimeError(f"앱 폴더에 데이터를 저장할 수 없습니다. 쓰기 가능한 폴더로 앱 전체를 옮겨 주세요.\n{exc}") from exc
 
-def connect_db():
-    db = sqlite3.connect(DB_PATH, check_same_thread=False)
+def connect_db() -> sqlite3.Connection:
+    db = sqlite3.connect(DATA / "studio.sqlite3", check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA journal_mode=DELETE")
     db.executescript("""
-    CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL);
-    CREATE INDEX IF NOT EXISTS ix_messages_chat ON messages(chat_id,id);
-    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS chats(
+            id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+            model TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS messages(
+            id INTEGER PRIMARY KEY,
+            chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+            role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_messages_chat ON messages(chat_id,id);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     """)
     db.commit()
     return db
 
-def local_request(path, payload=None, timeout=3):
-    raw = json.dumps(payload).encode() if payload is not None else None
-    req = Request(BASE_URL+path, data=raw, headers={"Content-Type":"application/json"})
-    try:
-        with OPENER.open(req, timeout=timeout) as response:
-            return response.read()
-    except HTTPError as exc:
-        raise RuntimeError(exc.read().decode("utf-8","replace")[:1000]) from exc
-    except (URLError, OSError, TimeoutError) as exc:
-        raise RuntimeError(f"로컬 모델 엔진에 연결할 수 없습니다: {exc}") from exc
-
-class Engine:
-    def __init__(self):
-        self.process = None
-        self.lock = threading.RLock()
-
-    def start(self):
-        with self.lock:
-            if self.running():
-                return "로컬 엔진이 이미 실행 중입니다."
-            exe = APP_ROOT/"runtime"/"ollama"/"ollama.exe"
-            if not exe.is_file():
-                raise RuntimeError("앱 전용 Ollama 실행 파일이 없습니다. runtime/ollama 폴더에 Windows용 Ollama 파일을 넣어 주세요. 시스템 전체 설치본은 자동 연결하지 않습니다.")
-            env = os.environ.copy()
-            env.update({
-                "OLLAMA_HOST":f"{HOST}:{PORT}", "OLLAMA_MODELS":str(MODELS),
-                "OLLAMA_NO_CLOUD":"1", "OLLAMA_NOHISTORY":"1", "OLLAMA_ORIGINS":"",
-                "HOME":str(DATA/"runtime_home"), "USERPROFILE":str(DATA/"runtime_home"),
-                "APPDATA":str(DATA/"runtime_home"/"AppData"/"Roaming"),
-                "LOCALAPPDATA":str(DATA/"runtime_home"/"AppData"/"Local"),
-                "TEMP":str(DATA/"tmp"), "TMP":str(DATA/"tmp"),
-            })
-            log = (DATA/"logs"/"ollama.log").open("ab")
-            flags = getattr(subprocess,"CREATE_NO_WINDOW",0)
-            self.process = subprocess.Popen([str(exe),"serve"], cwd=str(exe.parent), env=env,
-                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                creationflags=flags)
-        for _ in range(30):
-            if self.running():
-                return "앱 전용 Ollama 엔진 연결됨"
-            if self.process.poll() is not None:
-                break
-            time.sleep(.25)
-        raise RuntimeError(f"로컬 엔진을 시작하지 못했습니다. 로그: {DATA/'logs'/'ollama.log'}")
-
-    def running(self):
-        try:
-            with socket.create_connection((HOST,PORT),timeout=.4):
-                return True
-        except OSError:
-            return False
-
-    def stop(self):
-        with self.lock:
-            p,self.process=self.process,None
-        if p and p.poll() is None:
-            p.terminate()
-            try:p.wait(timeout=3)
-            except subprocess.TimeoutExpired:p.kill()
-
-    def models(self):
-        return json.loads(local_request("/api/tags")).get("models",[])
-
-class ConnectWorker(QThread):
-    result=Signal(bool,str,list)
-    def __init__(self,engine):super().__init__();self.engine=engine
-    def run(self):
-        try:
-            msg=self.engine.start();self.result.emit(True,msg,self.engine.models())
-        except Exception as exc:self.result.emit(False,str(exc),[])
-
-class ChatWorker(QThread):
-    token=Signal(str); finished_result=Signal(dict); failed=Signal(str)
-    def __init__(self,model,messages):super().__init__();self.model=model;self.messages=messages;self.cancel=threading.Event()
-    def stop(self):self.cancel.set()
-    def run(self):
-        payload=json.dumps({"model":self.model,"messages":self.messages,"stream":True,
-            "think":False,"keep_alive":"5m","options":{"temperature":0.7}}).encode()
-        req=Request(BASE_URL+"/api/chat",data=payload,headers={"Content-Type":"application/json"})
-        try:
-            with OPENER.open(req,timeout=3600) as response:
-                sock=getattr(getattr(getattr(response,"fp",None),"raw",None),"_sock",None)
-                if sock:sock.settimeout(.5)
-                first=None; start=time.perf_counter(); final={}
-                while not self.cancel.is_set():
-                    try:line=response.readline()
-                    except (TimeoutError,socket.timeout):continue
-                    if not line:break
-                    item=json.loads(line.decode("utf-8"))
-                    text=item.get("message",{}).get("content","")
-                    if text:
-                        if first is None:first=time.perf_counter()
-                        self.token.emit(text)
-                    if item.get("done"):final=item;break
-                elapsed=max(time.perf_counter()-start,1e-6)
-                count=int(final.get("eval_count") or 0); eval_s=(final.get("eval_duration") or 0)/1e9
-                self.finished_result.emit({"cancelled":self.cancel.is_set(),"ttft_s":round(first-start,3) if first else None,
-                    "tokens_per_second":round(count/eval_s,2) if eval_s>0 else None,
-                    "load_duration_s":round((final.get("load_duration") or 0)/1e9,3)})
-        except Exception as exc:self.failed.emit(str(exc))
-
-class PullWorker(QThread):
-    progress=Signal(dict); finished_result=Signal(bool,str)
-    def __init__(self,name):super().__init__();self.name=name;self.cancel=threading.Event()
-    def stop(self):self.cancel.set()
-    def run(self):
-        req=Request(BASE_URL+"/api/pull",data=json.dumps({"name":self.name,"stream":True}).encode(),headers={"Content-Type":"application/json"})
-        try:
-            with OPENER.open(req,timeout=3600) as response:
-                while not self.cancel.is_set():
-                    line=response.readline()
-                    if not line:break
-                    event=json.loads(line.decode("utf-8"));self.progress.emit(event)
-                    if event.get("error"):raise RuntimeError(event["error"])
-            if self.cancel.is_set():self.finished_result.emit(False,"다운로드를 중지했습니다.")
-            else:self.finished_result.emit(True,"다운로드 완료")
-        except Exception as exc:self.finished_result.emit(False,str(exc))
 
 class MainWindow(QMainWindow):
-    def __init__(self,db,engine):
-        super().__init__();self.db=db;self.engine=engine;self.chat_id=None;self.model="";self.answer="";self.worker=None
-        self.setWindowTitle("Local AI Studio");self.resize(1080,740);self.setMinimumSize(780,520)
-        self.theme=self.setting("theme","dark");self.build();self.apply_theme();self.refresh_chats()
+    def __init__(self, db: sqlite3.Connection, engine: LocalEngine):
+        super().__init__()
+        self.db = db
+        self.engine = engine
+        self.chat_id = None
+        self.model = ""
+        self.answer = ""
+        self.worker = None
+        self.download_worker = None
+        self.catalog_worker = None
+        self.engine_worker = None
+        self.setWindowTitle("Local AI Studio")
+        self.resize(1080, 740)
+        self.setMinimumSize(780, 520)
+        self.theme = self.setting("theme", "dark")
+        self.build()
+        self.apply_theme()
+        self.refresh_chats()
+        self.refresh_models()
         self.show_welcome()
 
-    def setting(self,key,default):
-        row=self.db.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+    def setting(self, key: str, default: str) -> str:
+        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return row[0] if row else default
 
-    def build(self):
-        base=QWidget();self.setCentralWidget(base);root=QVBoxLayout(base);root.setContentsMargins(0,0,0,0);root.setSpacing(0)
-        top=QFrame();top.setObjectName("Top");r=QHBoxLayout(top);r.setContentsMargins(14,8,14,8)
-        menu=QPushButton("☰");menu.setFixedSize(38,36);menu.clicked.connect(self.drawer_open);r.addWidget(menu)
-        brand=QLabel("✳  Local AI Studio");brand.setStyleSheet("font-weight:650;font-size:12pt");r.addWidget(brand);r.addStretch(1)
-        self.model_box=QComboBox();self.model_box.setMinimumWidth(180);self.model_box.currentTextChanged.connect(self.set_model);r.addWidget(self.model_box)
-        self.status=QLabel("○ 엔진 오프라인");self.status.setObjectName("Muted");r.addWidget(self.status);root.addWidget(top)
-        self.stack=QStackedWidget();root.addWidget(self.stack,1)
-        self.chat=self.chat_page();self.model_page=self.models_page();self.settings_page=self.settings_screen()
-        self.stack.addWidget(self.chat);self.stack.addWidget(self.model_page);self.stack.addWidget(self.settings_page)
-        self.scrim=QFrame(base);self.scrim.setStyleSheet("background:rgba(0,0,0,145)");self.scrim.hide();self.scrim.mousePressEvent=lambda e:self.drawer_close()
-        self.drawer=QFrame(base);self.drawer.setObjectName("Drawer");self.drawer.setFixedWidth(270);self.drawer.hide()
-        d=QVBoxLayout(self.drawer);d.setContentsMargins(14,14,14,14);d.setSpacing(7)
-        row=QHBoxLayout();x=QLabel("✳");x.setStyleSheet("font-size:20pt;color:#6188ef");row.addWidget(x);t=QLabel("Local AI Studio");t.setStyleSheet("font-weight:650;font-size:12pt");row.addWidget(t);row.addStretch(1)
-        close=QPushButton("×");close.clicked.connect(self.drawer_close);row.addWidget(close);d.addLayout(row)
-        new=QPushButton("＋  새 대화");new.setObjectName("Primary");new.clicked.connect(lambda:(self.new_chat(),self.drawer_close()));d.addWidget(new)
-        for key,label in [("chat","대화"),("models","모델 관리"),("settings","설정")]:
-            b=QPushButton(label);b.setObjectName("Nav");b.clicked.connect(lambda checked=False,k=key:self.navigate(k));d.addWidget(b)
-        d.addWidget(QLabel("최근 대화"));self.history=QListWidget();self.history.itemClicked.connect(self.open_chat);d.addWidget(self.history,1)
+    def build(self) -> None:
+        base = QWidget()
+        self.setCentralWidget(base)
+        root = QVBoxLayout(base)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-    def chat_page(self):
-        page=QWidget();v=QVBoxLayout(page);v.setContentsMargins(26,18,26,16)
-        head=QHBoxLayout();self.chat_title=QLabel("새 대화");self.chat_title.setObjectName("Title");head.addWidget(self.chat_title);head.addStretch(1)
-        delete=QPushButton("대화 삭제");delete.clicked.connect(self.delete_chat);head.addWidget(delete);v.addLayout(head)
-        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.message_root=QWidget();self.messages=QVBoxLayout(self.message_root);self.messages.addStretch(1);self.scroll.setWidget(self.message_root);v.addWidget(self.scroll,1)
-        bar=QFrame();bar.setObjectName("Composer");r=QHBoxLayout(bar);self.input=QPlainTextEdit();self.input.setPlaceholderText("메시지를 입력하세요 · Enter 전송 / Shift+Enter 줄바꿈");self.input.setFixedHeight(74);self.input.installEventFilter(self);r.addWidget(self.input,1)
-        self.send=QPushButton("↑");self.send.setObjectName("Primary");self.send.setFixedSize(44,42);self.send.clicked.connect(self.send_message);r.addWidget(self.send);v.addWidget(bar)
+        top = QFrame()
+        top.setObjectName("Top")
+        top_row = QHBoxLayout(top)
+        top_row.setContentsMargins(14, 8, 14, 8)
+        menu = QPushButton("☰")
+        menu.setFixedSize(38, 36)
+        menu.clicked.connect(self.drawer_open)
+        top_row.addWidget(menu)
+        brand = QLabel("✳  Local AI Studio")
+        brand.setStyleSheet("font-weight:650;font-size:12pt")
+        top_row.addWidget(brand)
+        top_row.addStretch(1)
+        self.model_box = QComboBox()
+        self.model_box.setMinimumWidth(210)
+        self.model_box.currentTextChanged.connect(self.set_model)
+        top_row.addWidget(self.model_box)
+        self.status = QLabel("○ 모델 미선택")
+        self.status.setObjectName("Muted")
+        top_row.addWidget(self.status)
+        root.addWidget(top)
+
+        self.stack = QStackedWidget()
+        root.addWidget(self.stack, 1)
+        self.chat_page_widget = self.chat_page()
+        self.model_page = self.models_page()
+        self.settings_page = self.settings_screen()
+        self.stack.addWidget(self.chat_page_widget)
+        self.stack.addWidget(self.model_page)
+        self.stack.addWidget(self.settings_page)
+
+        self.scrim = QFrame(base)
+        self.scrim.setStyleSheet("background:rgba(0,0,0,145)")
+        self.scrim.hide()
+        self.scrim.mousePressEvent = lambda event: self.drawer_close()
+        self.drawer = QFrame(base)
+        self.drawer.setObjectName("Drawer")
+        self.drawer.setFixedWidth(270)
+        self.drawer.hide()
+        drawer_layout = QVBoxLayout(self.drawer)
+        drawer_layout.setContentsMargins(14, 14, 14, 14)
+        drawer_layout.setSpacing(7)
+        row = QHBoxLayout()
+        mark = QLabel("✳")
+        mark.setStyleSheet("font-size:20pt;color:#6188ef")
+        row.addWidget(mark)
+        title = QLabel("Local AI Studio")
+        title.setStyleSheet("font-weight:650;font-size:12pt")
+        row.addWidget(title)
+        row.addStretch(1)
+        close = QPushButton("×")
+        close.clicked.connect(self.drawer_close)
+        row.addWidget(close)
+        drawer_layout.addLayout(row)
+        new_chat = QPushButton("＋  새 대화")
+        new_chat.setObjectName("Primary")
+        new_chat.clicked.connect(lambda: (self.new_chat(), self.drawer_close()))
+        drawer_layout.addWidget(new_chat)
+        for key, label in (("chat", "대화"), ("models", "모델 관리"), ("settings", "설정")):
+            button = QPushButton(label)
+            button.setObjectName("Nav")
+            button.clicked.connect(lambda checked=False, target=key: self.navigate(target))
+            drawer_layout.addWidget(button)
+        drawer_layout.addWidget(QLabel("최근 대화"))
+        self.history = QListWidget()
+        self.history.itemClicked.connect(self.open_chat)
+        drawer_layout.addWidget(self.history, 1)
+
+    def chat_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(26, 18, 26, 16)
+        header = QHBoxLayout()
+        self.chat_title = QLabel("새 대화")
+        self.chat_title.setObjectName("Title")
+        header.addWidget(self.chat_title)
+        header.addStretch(1)
+        delete = QPushButton("대화 삭제")
+        delete.clicked.connect(self.delete_chat)
+        header.addWidget(delete)
+        layout.addLayout(header)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.message_root = QWidget()
+        self.messages = QVBoxLayout(self.message_root)
+        self.messages.addStretch(1)
+        self.scroll.setWidget(self.message_root)
+        layout.addWidget(self.scroll, 1)
+
+        composer = QFrame()
+        composer.setObjectName("Composer")
+        row = QHBoxLayout(composer)
+        self.input = QPlainTextEdit()
+        self.input.setPlaceholderText("메시지를 입력하세요 · Enter 전송 / Shift+Enter 줄바꿈")
+        self.input.setFixedHeight(74)
+        self.input.installEventFilter(self)
+        row.addWidget(self.input, 1)
+        self.send = QPushButton("↑")
+        self.send.setObjectName("Primary")
+        self.send.setFixedSize(44, 42)
+        self.send.clicked.connect(self.send_message)
+        row.addWidget(self.send)
+        layout.addWidget(composer)
         return page
 
-    def models_page(self):
-        p=QWidget();v=QVBoxLayout(p);v.setContentsMargins(28,22,28,22)
-        h=QLabel("모델 관리");h.setObjectName("Title");v.addWidget(h);v.addWidget(QLabel("앱 전용 Ollama 엔진과 모델을 관리합니다."))
-        row=QHBoxLayout();self.engine_text=QLabel("엔진 연결 전");row.addWidget(self.engine_text,1)
-        self.connect_button=QPushButton("로컬 엔진 시작");self.connect_button.setObjectName("Primary");self.connect_button.clicked.connect(self.connect_engine);row.addWidget(self.connect_button);v.addLayout(row)
-        row=QHBoxLayout();self.model_name=QLineEdit();self.model_name.setPlaceholderText("예: qwen3:4b");row.addWidget(self.model_name,1)
-        pull=QPushButton("모델 다운로드");pull.clicked.connect(self.pull_model);row.addWidget(pull);v.addLayout(row)
-        self.progress=QProgressBar();self.progress.setValue(0);v.addWidget(self.progress);self.pull_text=QLabel("다운로드는 직접 요청한 경우에만 시작됩니다.");v.addWidget(self.pull_text)
-        self.model_list=QListWidget();v.addWidget(self.model_list,1)
-        row=QHBoxLayout()
-        for label,fn in [("선택 모델 사용",self.use_model),("선택 모델 삭제",self.delete_model),("새로고침",self.refresh_models)]:
-            b=QPushButton(label);b.clicked.connect(fn);row.addWidget(b)
-        v.addLayout(row);return p
+    def models_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 22, 28, 22)
+        heading = QLabel("모델 관리")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        layout.addWidget(QLabel("Hugging Face의 GGUF 모델을 앱 폴더에 직접 다운로드합니다."))
 
-    def settings_screen(self):
-        p=QWidget();v=QVBoxLayout(p);v.setContentsMargins(28,22,28,22);h=QLabel("설정");h.setObjectName("Title");v.addWidget(h)
-        row=QHBoxLayout();row.addWidget(QLabel("화면 테마"));self.theme_box=QComboBox();self.theme_box.addItem("다크","dark");self.theme_box.addItem("라이트","light");self.theme_box.setCurrentIndex(0 if self.theme=="dark" else 1);self.theme_box.currentIndexChanged.connect(self.change_theme);row.addWidget(self.theme_box);v.addLayout(row)
-        v.addWidget(QLabel(f"모든 앱 데이터 저장 위치: {DATA}"))
-        reset=QPushButton("앱 데이터 전체 삭제");reset.clicked.connect(self.reset_data);v.addWidget(reset);v.addStretch(1);return p
+        repo_row = QHBoxLayout()
+        self.repo_input = QLineEdit()
+        self.repo_input.setPlaceholderText("저장소 ID · 예: ggml-org/gemma-3-1b-it-GGUF")
+        repo_row.addWidget(self.repo_input, 1)
+        self.find_models_button = QPushButton("모델 목록 불러오기")
+        self.find_models_button.clicked.connect(self.fetch_model_catalog)
+        repo_row.addWidget(self.find_models_button)
+        layout.addLayout(repo_row)
 
-    def resizeEvent(self,e):
-        super().resizeEvent(e)
-        if self.scrim.isVisible():self.scrim.setGeometry(self.centralWidget().rect())
-        if self.drawer.isVisible():self.drawer.setGeometry(0,0,self.drawer.width(),self.centralWidget().height())
-    def drawer_open(self):
-        self.scrim.setGeometry(self.centralWidget().rect());self.scrim.show();self.drawer.setGeometry(0,0,self.drawer.width(),self.centralWidget().height());self.drawer.show();self.scrim.raise_();self.drawer.raise_()
-    def drawer_close(self):self.drawer.hide();self.scrim.hide()
-    def navigate(self,key):
-        self.stack.setCurrentWidget({"chat":self.chat,"models":self.model_page,"settings":self.settings_page}[key]);self.drawer_close()
-        if key=="models":self.refresh_models()
-    def apply_theme(self):QApplication.instance().setStyleSheet(DARK if self.theme=="dark" else LIGHT)
-    def change_theme(self):
-        self.theme=self.theme_box.currentData();self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",("theme",self.theme));self.db.commit();self.apply_theme()
-    def set_model(self,name):
-        self.model=name
-        if self.chat_id:self.db.execute("UPDATE chats SET model=?,updated=? WHERE id=?",(name,time.time(),self.chat_id));self.db.commit()
-    def refresh_models(self):
-        try:
-            models=self.engine.models();names=[]
-            self.model_list.clear()
-            for m in models:
-                name=m.get("name") or m.get("model")
-                if name:names.append(name);item=QListWidgetItem(name);item.setData(Qt.ItemDataRole.UserRole,name);self.model_list.addItem(item)
-            old=self.model;self.model_box.clear();self.model_box.addItems(names)
-            if old in names:self.model_box.setCurrentText(old)
-            self.status.setText("● 엔진 연결됨")
-        except Exception as exc:self.engine_text.setText(str(exc))
-    def connect_engine(self):
-        self.connect_button.setEnabled(False);self.connect_worker=ConnectWorker(self.engine);self.connect_worker.result.connect(self.connected);self.connect_worker.start()
-    def connected(self,ok,msg,models):
-        self.connect_button.setEnabled(True);self.engine_text.setText(msg)
+        file_row = QHBoxLayout()
+        self.remote_files = QComboBox()
+        self.remote_files.setMinimumWidth(300)
+        file_row.addWidget(self.remote_files, 1)
+        self.download_button = QPushButton("선택 모델 다운로드")
+        self.download_button.clicked.connect(self.download_model)
+        file_row.addWidget(self.download_button)
+        layout.addLayout(file_row)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        layout.addWidget(self.progress)
+        self.progress_text = QLabel("다운로드는 선택한 모델에 대해서만 시작됩니다.")
+        layout.addWidget(self.progress_text)
+
+        layout.addWidget(QLabel("앱 폴더에 저장된 모델"))
+        self.model_list = QListWidget()
+        layout.addWidget(self.model_list, 1)
+        controls = QHBoxLayout()
+        for label, callback in (
+            ("선택 모델 사용", self.use_model),
+            ("선택 모델 삭제", self.delete_model),
+            ("목록 새로고침", self.refresh_models),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            controls.addWidget(button)
+        layout.addLayout(controls)
+
+        engine_row = QHBoxLayout()
+        self.engine_text = QLabel("실행 엔진 대기 중")
+        engine_row.addWidget(self.engine_text, 1)
+        self.connect_button = QPushButton("선택 모델 실행")
+        self.connect_button.setObjectName("Primary")
+        self.connect_button.clicked.connect(self.connect_engine)
+        engine_row.addWidget(self.connect_button)
+        layout.addLayout(engine_row)
+        return page
+
+    def settings_screen(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 22, 28, 22)
+        heading = QLabel("설정")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        theme_row = QHBoxLayout()
+        theme_row.addWidget(QLabel("화면 테마"))
+        self.theme_box = QComboBox()
+        self.theme_box.addItem("다크", "dark")
+        self.theme_box.addItem("라이트", "light")
+        self.theme_box.setCurrentIndex(0 if self.theme == "dark" else 1)
+        self.theme_box.currentIndexChanged.connect(self.change_theme)
+        theme_row.addWidget(self.theme_box)
+        layout.addLayout(theme_row)
+        layout.addWidget(QLabel(f"모든 앱 데이터 저장 위치: {DATA}"))
+        reset = QPushButton("앱 데이터 전체 삭제")
+        reset.clicked.connect(self.reset_data)
+        layout.addWidget(reset)
+        layout.addStretch(1)
+        return page
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.scrim.isVisible():
+            self.scrim.setGeometry(self.centralWidget().rect())
+        if self.drawer.isVisible():
+            self.drawer.setGeometry(0, 0, self.drawer.width(), self.centralWidget().height())
+
+    def drawer_open(self) -> None:
+        self.scrim.setGeometry(self.centralWidget().rect())
+        self.scrim.show()
+        self.drawer.setGeometry(0, 0, self.drawer.width(), self.centralWidget().height())
+        self.drawer.show()
+        self.scrim.raise_()
+        self.drawer.raise_()
+
+    def drawer_close(self) -> None:
+        self.drawer.hide()
+        self.scrim.hide()
+
+    def navigate(self, key: str) -> None:
+        pages = {"chat": self.chat_page_widget, "models": self.model_page, "settings": self.settings_page}
+        self.stack.setCurrentWidget(pages[key])
+        self.drawer_close()
+        if key == "models":
+            self.refresh_models()
+
+    def apply_theme(self) -> None:
+        QApplication.instance().setStyleSheet(DARK if self.theme == "dark" else LIGHT)
+
+    def change_theme(self) -> None:
+        self.theme = self.theme_box.currentData()
+        self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("theme", self.theme))
+        self.db.commit()
+        self.apply_theme()
+
+    def set_model(self, name: str) -> None:
+        if name == self.model:
+            return
+        self.model = name
+        if self.engine.is_running() and self.engine.model_path and self.engine.model_path.name != name:
+            self.engine.stop()
+            self.status.setText("○ 모델 변경 · 다시 실행 필요")
+            self.engine_text.setText("모델이 변경되어 엔진이 중지됐습니다.")
+        if self.chat_id:
+            self.db.execute("UPDATE chats SET model=?,updated=? WHERE id=?", (name, time.time(), self.chat_id))
+            self.db.commit()
+
+    def refresh_models(self) -> None:
+        local_models = list_local_models()
+        previous = self.model
+        self.model_list.clear()
+        self.model_box.blockSignals(True)
+        self.model_box.clear()
+        for model_path in local_models:
+            item = QListWidgetItem(model_path.name)
+            item.setData(Qt.ItemDataRole.UserRole, model_path.name)
+            self.model_list.addItem(item)
+            self.model_box.addItem(model_path.name, model_path.name)
+        if previous and self.model_box.findData(previous) >= 0:
+            self.model_box.setCurrentIndex(self.model_box.findData(previous))
+        elif self.model_box.count():
+            self.model_box.setCurrentIndex(0)
+        self.model_box.blockSignals(False)
+        self.model = self.model_box.currentData() or ""
+        if not local_models:
+            self.status.setText("○ 모델 미설치")
+            self.engine_text.setText("Hugging Face에서 GGUF 모델을 다운로드하세요.")
+        elif self.engine.is_running():
+            self.status.setText(f"● {self.engine.backend.upper()} 엔진 실행 중")
+        else:
+            self.status.setText(f"○ 모델 {len(local_models)}개 준비됨")
+
+    def fetch_model_catalog(self) -> None:
+        repo = self.repo_input.text().strip()
+        if self.catalog_worker and self.catalog_worker.isRunning():
+            return
+        self.find_models_button.setEnabled(False)
+        self.progress_text.setText("Hugging Face 모델 목록을 확인하고 있습니다…")
+        self.catalog_worker = HuggingFaceCatalogWorker(repo)
+        self.catalog_worker.completed.connect(self.catalog_loaded)
+        self.catalog_worker.start()
+
+    def catalog_loaded(self, ok: bool, message: str, files: list) -> None:
+        self.find_models_button.setEnabled(True)
+        self.remote_files.clear()
         if ok:
-            self.status.setText("● 엔진 연결됨");self.model_list.clear();names=[]
-            for m in models:
-                n=m.get("name") or m.get("model")
-                if n:names.append(n);it=QListWidgetItem(n);it.setData(Qt.ItemDataRole.UserRole,n);self.model_list.addItem(it)
-            old=self.model;self.model_box.clear();self.model_box.addItems(names)
-            if old in names:self.model_box.setCurrentText(old)
-        else:QMessageBox.warning(self,"로컬 엔진",msg)
-    def pull_model(self):
-        name=self.model_name.text().strip()
-        if not name:return QMessageBox.information(self,"모델","모델 이름을 입력하세요.")
-        if not self.engine.running():return QMessageBox.warning(self,"모델","먼저 로컬 엔진을 시작하세요.")
-        self.pull_worker=PullWorker(name);self.progress.setValue(0);self.pull_worker.progress.connect(self.pull_progress);self.pull_worker.finished_result.connect(self.pull_done);self.pull_worker.start()
-    def pull_progress(self,e):
-        self.pull_text.setText(e.get("status","다운로드 중"))
-        if e.get("total"):self.progress.setValue(int(e.get("completed",0)*100/e["total"]))
-    def pull_done(self,ok,msg):
-        self.pull_text.setText(msg)
-        if ok:self.model_name.clear();self.refresh_models()
-        else:QMessageBox.warning(self,"다운로드",msg)
-    def use_model(self):
-        item=self.model_list.currentItem()
-        if item:self.model_box.setCurrentText(item.data(Qt.ItemDataRole.UserRole));self.navigate("chat")
-    def delete_model(self):
-        item=self.model_list.currentItem()
-        if not item:return
-        name=item.data(Qt.ItemDataRole.UserRole)
-        if QMessageBox.question(self,"모델 삭제",f"앱 내부 저장소의 {name} 모델을 삭제할까요?",QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-        try:local_request("/api/delete",{"name":name},30);self.refresh_models()
-        except Exception as exc:QMessageBox.warning(self,"모델 삭제",str(exc))
-    def clear_messages(self):
+            for item in files:
+                size = item.get("size")
+                suffix = f" · {size / (1024 ** 3):.2f} GB" if isinstance(size, int) else ""
+                self.remote_files.addItem(item["name"] + suffix, item["name"])
+        self.progress_text.setText(message)
+        if not ok:
+            QMessageBox.warning(self, "모델 목록", message)
+
+    def download_model(self) -> None:
+        repo = self.repo_input.text().strip()
+        filename = self.remote_files.currentData()
+        if not filename:
+            QMessageBox.information(self, "모델 다운로드", "먼저 모델 목록을 불러오고 GGUF 파일을 선택하세요.")
+            return
+        if self.download_worker and self.download_worker.isRunning():
+            return
+        self.download_button.setEnabled(False)
+        self.progress.setValue(0)
+        self.progress_text.setText("다운로드를 준비하고 있습니다…")
+        self.download_worker = ModelDownloadWorker(repo, filename)
+        self.download_worker.progress.connect(self.download_progress)
+        self.download_worker.completed.connect(self.download_finished)
+        self.download_worker.start()
+
+    def download_progress(self, percent: int, message: str) -> None:
+        if percent < 0:
+            self.progress.setRange(0, 0)
+        else:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(percent)
+        self.progress_text.setText(message)
+
+    def download_finished(self, ok: bool, message: str, path: str) -> None:
+        self.download_button.setEnabled(True)
+        self.progress.setRange(0, 100)
+        if ok:
+            self.progress.setValue(100)
+            self.progress_text.setText(message)
+            self.refresh_models()
+        else:
+            self.progress_text.setText(message)
+            QMessageBox.warning(self, "모델 다운로드", message)
+
+    def use_model(self) -> None:
+        item = self.model_list.currentItem()
+        if item:
+            self.model_box.setCurrentText(item.data(Qt.ItemDataRole.UserRole))
+            self.navigate("chat")
+
+    def delete_model(self) -> None:
+        item = self.model_list.currentItem()
+        if not item:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        answer = QMessageBox.question(
+            self, "모델 삭제", f"앱 내부에 저장된 {name} 모델을 삭제할까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if self.engine.model_path and self.engine.model_path.name == name:
+            self.engine.stop()
+        try:
+            (MODEL_DIR / name).unlink()
+            if self.model == name:
+                self.model = ""
+            self.refresh_models()
+        except OSError as exc:
+            QMessageBox.warning(self, "모델 삭제", str(exc))
+
+    def connect_engine(self) -> None:
+        if not self.model:
+            QMessageBox.information(self, "실행 엔진", "먼저 GGUF 모델을 다운로드하고 선택하세요.")
+            return
+        if self.engine_worker and self.engine_worker.isRunning():
+            return
+        model_path = MODEL_DIR / self.model
+        self.connect_button.setEnabled(False)
+        self.engine_text.setText("GPU 사용 가능 여부와 모델을 확인하고 있습니다…")
+        self.engine_worker = EngineStartWorker(self.engine, model_path)
+        self.engine_worker.completed.connect(self.engine_started)
+        self.engine_worker.start()
+
+    def engine_started(self, ok: bool, message: str) -> None:
+        self.connect_button.setEnabled(True)
+        self.engine_text.setText(message)
+        if ok:
+            self.status.setText(f"● {self.engine.backend.upper()} 엔진 실행 중")
+            self.navigate("chat")
+        else:
+            self.status.setText("○ 엔진 시작 실패")
+            QMessageBox.warning(self, "실행 엔진", message)
+
+    def clear_messages(self) -> None:
         while self.messages.count():
-            item=self.messages.takeAt(0)
-            if item.widget():item.widget().deleteLater()
+            item = self.messages.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
         self.messages.addStretch(1)
-    def show_welcome(self):
-        self.clear_messages();lab=QLabel("무엇을 도와드릴까요?\\n\\n로컬 모델을 연결하고 대화를 시작하세요.");lab.setObjectName("Muted");lab.setAlignment(Qt.AlignmentFlag.AlignCenter);self.messages.insertWidget(0,lab,1)
-    def bubble(self,role,text):
-        frame=QFrame();frame.setObjectName("BubbleUser" if role=="user" else "BubbleAssistant");frame.setMaximumWidth(760);lay=QVBoxLayout(frame);lab=QLabel(text);lab.setWordWrap(True);lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);lay.addWidget(lab)
-        row=QWidget();r=QHBoxLayout(row);r.setContentsMargins(0,0,0,0)
-        if role=="user":r.addStretch(1);r.addWidget(frame)
-        else:r.addWidget(frame);r.addStretch(1)
-        self.messages.insertWidget(max(0,self.messages.count()-1),row);return lab
-    def refresh_chats(self):
+
+    def show_welcome(self) -> None:
+        self.clear_messages()
+        label = QLabel("무엇을 도와드릴까요?\n\n모델 관리에서 GGUF 모델을 준비한 뒤 실행하세요.")
+        label.setObjectName("Muted")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.messages.insertWidget(0, label, 1)
+
+    def bubble(self, role: str, text: str) -> QLabel:
+        frame = QFrame()
+        frame.setObjectName("BubbleUser" if role == "user" else "BubbleAssistant")
+        frame.setMaximumWidth(760)
+        frame_layout = QVBoxLayout(frame)
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        frame_layout.addWidget(label)
+        row = QWidget()
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        if role == "user":
+            row_layout.addStretch(1)
+            row_layout.addWidget(frame)
+        else:
+            row_layout.addWidget(frame)
+            row_layout.addStretch(1)
+        self.messages.insertWidget(max(0, self.messages.count() - 1), row)
+        return label
+
+    def refresh_chats(self) -> None:
         self.history.clear()
-        for c in self.db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall():
-            it=QListWidgetItem(c["title"]);it.setData(Qt.ItemDataRole.UserRole,c["id"]);self.history.addItem(it)
-    def new_chat(self):
-        self.stop_chat();now=time.time();cur=self.db.execute("INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",("새 대화",self.model,now,now));self.db.commit();self.chat_id=cur.lastrowid;self.chat_title.setText("새 대화");self.show_welcome();self.refresh_chats();self.navigate("chat")
-    def open_chat(self,item):
-        self.stop_chat();self.chat_id=item.data(Qt.ItemDataRole.UserRole);chat=self.db.execute("SELECT * FROM chats WHERE id=?",(self.chat_id,)).fetchone()
-        if not chat:return
-        self.chat_title.setText(chat["title"]);self.model_box.setCurrentText(chat["model"]);self.clear_messages()
-        for m in self.db.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id",(self.chat_id,)).fetchall():self.bubble(m["role"],m["content"])
+        for chat in self.db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall():
+            item = QListWidgetItem(chat["title"])
+            item.setData(Qt.ItemDataRole.UserRole, chat["id"])
+            self.history.addItem(item)
+
+    def new_chat(self) -> None:
+        self.stop_chat()
+        now = time.time()
+        cursor = self.db.execute(
+            "INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",
+            ("새 대화", self.model, now, now),
+        )
+        self.db.commit()
+        self.chat_id = cursor.lastrowid
+        self.chat_title.setText("새 대화")
+        self.show_welcome()
+        self.refresh_chats()
         self.navigate("chat")
-    def delete_chat(self):
-        if not self.chat_id:return
-        if QMessageBox.question(self,"대화 삭제","현재 대화와 메시지를 삭제할까요?",QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-        self.db.execute("DELETE FROM chats WHERE id=?",(self.chat_id,));self.db.commit();self.chat_id=None;self.show_welcome();self.refresh_chats()
-    def send_message(self):
-        text=self.input.toPlainText().strip()
-        if not text:return
-        if self.worker and self.worker.isRunning():self.stop_chat();return
-        if not self.engine.running():return QMessageBox.warning(self,"로컬 AI","모델 관리에서 엔진을 먼저 시작하세요.")
-        if not self.model:return QMessageBox.warning(self,"로컬 AI","설치된 모델을 선택하세요.")
-        if not self.chat_id:self.new_chat()
-        now=time.time();self.db.execute("INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",(self.chat_id,"user",text,now));self.db.execute("UPDATE chats SET updated=?,model=? WHERE id=?",(now,self.model,self.chat_id));self.db.commit()
-        self.bubble("user",text);self.input.clear();self.answer="";self.answer_label=self.bubble("assistant","생성 중…")
-        messages=[dict(m) for m in self.db.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id",(self.chat_id,)).fetchall()]
-        self.send.setText("■");self.worker=ChatWorker(self.model,messages);self.worker.token.connect(self.add_token);self.worker.finished_result.connect(self.chat_done);self.worker.failed.connect(self.chat_error);self.worker.start()
-    def add_token(self,t):self.answer+=t;self.answer_label.setText(self.answer)
-    def chat_done(self,stats):
-        if self.answer:self.db.execute("INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",(self.chat_id,"assistant",self.answer,time.time()));self.db.commit()
-        if not self.answer:self.answer_label.setText("응답이 취소되었거나 비어 있습니다.")
-        self.send.setText("↑");self.worker=None;self.refresh_chats()
-        bits=[]
-        if stats.get("ttft_s") is not None:bits.append(f"첫 토큰 {stats['ttft_s']}초")
-        if stats.get("tokens_per_second") is not None:bits.append(f"{stats['tokens_per_second']} token/s")
-        self.status.setText(" · ".join(bits) or "완료")
-    def chat_error(self,msg):self.answer_label.setText(self.answer+"\\n\\n오류: "+msg);self.send.setText("↑");self.worker=None
-    def stop_chat(self):
-        if self.worker and self.worker.isRunning():self.worker.stop();self.send.setText("중지 중…")
-    def eventFilter(self,obj,event):
+
+    def open_chat(self, item: QListWidgetItem) -> None:
+        self.stop_chat()
+        self.chat_id = item.data(Qt.ItemDataRole.UserRole)
+        chat = self.db.execute("SELECT * FROM chats WHERE id=?", (self.chat_id,)).fetchone()
+        if not chat:
+            return
+        self.chat_title.setText(chat["title"])
+        if chat["model"]:
+            self.model_box.setCurrentText(chat["model"])
+        self.clear_messages()
+        for message in self.db.execute(
+            "SELECT role,content FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
+        ).fetchall():
+            self.bubble(message["role"], message["content"])
+        self.navigate("chat")
+
+    def delete_chat(self) -> None:
+        if not self.chat_id:
+            return
+        answer = QMessageBox.question(
+            self, "대화 삭제", "현재 대화와 메시지를 삭제할까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.db.execute("DELETE FROM chats WHERE id=?", (self.chat_id,))
+        self.db.commit()
+        self.chat_id = None
+        self.show_welcome()
+        self.refresh_chats()
+
+    def send_message(self) -> None:
+        text = self.input.toPlainText().strip()
+        if not text:
+            return
+        if self.worker and self.worker.isRunning():
+            self.stop_chat()
+            return
+        if not self.engine.is_running():
+            QMessageBox.warning(self, "로컬 AI", "모델 관리에서 선택한 모델을 먼저 실행하세요.")
+            return
+        if not self.model:
+            QMessageBox.warning(self, "로컬 AI", "설치된 모델을 선택하세요.")
+            return
+        if not self.chat_id:
+            self.new_chat()
+        now = time.time()
+        self.db.execute(
+            "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
+            (self.chat_id, "user", text, now),
+        )
+        self.db.execute("UPDATE chats SET updated=?,model=? WHERE id=?", (now, self.model, self.chat_id))
+        self.db.commit()
+        if self.chat_title.text() == "새 대화":
+            title = text[:36] + ("…" if len(text) > 36 else "")
+            self.db.execute("UPDATE chats SET title=? WHERE id=?", (title, self.chat_id))
+            self.db.commit()
+            self.chat_title.setText(title)
+        self.bubble("user", text)
+        self.input.clear()
+        self.answer = ""
+        self.answer_label = self.bubble("assistant", "생성 중…")
+        messages = [
+            dict(message) for message in self.db.execute(
+                "SELECT role,content FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
+            ).fetchall()
+        ]
+        self.send.setText("■")
+        self.worker = ChatWorker(messages)
+        self.worker.token.connect(self.add_token)
+        self.worker.completed.connect(self.chat_done)
+        self.worker.failed.connect(self.chat_error)
+        self.worker.start()
+
+    def add_token(self, token: str) -> None:
+        self.answer += token
+        self.answer_label.setText(self.answer)
+
+    def chat_done(self, stats: dict) -> None:
+        if self.answer:
+            self.db.execute(
+                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
+                (self.chat_id, "assistant", self.answer, time.time()),
+            )
+            self.db.commit()
+        if not self.answer:
+            self.answer_label.setText("응답이 취소되었거나 비어 있습니다.")
+        self.send.setText("↑")
+        self.worker = None
+        self.refresh_chats()
+        parts = []
+        if stats.get("ttft_s") is not None:
+            parts.append(f"첫 토큰 {stats['ttft_s']}초")
+        if stats.get("tokens_per_second") is not None:
+            parts.append(f"{stats['tokens_per_second']} token/s")
+        self.status.setText(" · ".join(parts) if parts else f"● {self.engine.backend.upper()} 엔진")
+
+    def chat_error(self, message: str) -> None:
+        self.answer_label.setText(self.answer + "\n\n오류: " + message)
+        self.send.setText("↑")
+        self.worker = None
+
+    def stop_chat(self) -> None:
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            self.send.setText("중지 중…")
+
+    def eventFilter(self, obj, event):
         from PySide6.QtCore import QEvent
-        if obj is self.input and event.type()==QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter) and not (event.modifiers()&Qt.KeyboardModifier.ShiftModifier):self.send_message();return True
-        return super().eventFilter(obj,event)
-    def reset_data(self):
-        if QMessageBox.question(self,"앱 데이터 초기화","앱 내부의 대화, 설정, 모델, 첨부파일을 모두 삭제합니다. 계속할까요?",QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-        phrase,ok=QInputDialog.getText(self,"최종 확인","계속하려면 DELETE 입력:")
-        if not ok or phrase!="DELETE":return
-        self.engine.stop();self.db.close();shutil.rmtree(DATA,ignore_errors=False);prepare_storage();self.db=connect_db();self.chat_id=None;self.model="";self.model_box.clear();self.show_welcome();self.refresh_chats()
-    def closeEvent(self,event):
-        self.stop_chat();self.engine.stop();self.db.close();super().closeEvent(event)
+        if (
+            obj is self.input
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        ):
+            self.send_message()
+            return True
+        return super().eventFilter(obj, event)
 
-def main():
-    try:prepare_storage()
+    def reset_data(self) -> None:
+        answer = QMessageBox.question(
+            self, "앱 데이터 초기화",
+            "대화, 설정, 다운로드 모델, 첨부파일, 캐시와 로그를 모두 삭제합니다. 계속할까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        phrase, ok = QInputDialog.getText(self, "최종 확인", "계속하려면 DELETE 입력:")
+        if not ok or phrase != "DELETE":
+            return
+        self.stop_chat()
+        if self.worker and self.worker.isRunning():
+            self.worker.wait(3000)
+        self.engine.stop()
+        self.db.close()
+        try:
+            shutil.rmtree(DATA)
+            prepare_storage()
+            self.db = connect_db()
+            self.chat_id = None
+            self.model = ""
+            self.apply_theme()
+            self.refresh_chats()
+            self.refresh_models()
+            self.show_welcome()
+            self.engine_text.setText("앱 데이터가 초기화됐습니다.")
+        except Exception as exc:
+            QMessageBox.critical(self, "앱 데이터 초기화", str(exc))
+
+    def closeEvent(self, event) -> None:
+        self.stop_chat()
+        if self.worker and self.worker.isRunning():
+            self.worker.wait(2500)
+        if self.download_worker and self.download_worker.isRunning():
+            self.download_worker.cancel()
+            self.download_worker.wait(3000)
+        self.engine.stop()
+        self.db.close()
+        super().closeEvent(event)
+
+
+def main() -> int:
+    try:
+        prepare_storage()
     except Exception as exc:
-        app=QApplication(sys.argv);QMessageBox.critical(None,"Local AI Studio",str(exc));return 2
-    app=QApplication(sys.argv);db=connect_db();engine=Engine();window=MainWindow(db,engine);window.show();return app.exec()
+        app = QApplication(sys.argv)
+        QMessageBox.critical(None, "Local AI Studio", str(exc))
+        return 2
+    app = QApplication(sys.argv)
+    database = connect_db()
+    engine = LocalEngine()
+    window = MainWindow(database, engine)
+    window.show()
+    return app.exec()
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     raise SystemExit(main())

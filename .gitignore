@@ -5,8 +5,8 @@ build/
 dist/
 *.spec
 data/
-runtime/ollama/*.exe
-runtime/ollama/*.dll
-runtime/ollama/*.json
-runtime/ollama/*.lib
-runtime/ollama/*.zip
+runtime/llama/cpu/
+runtime/llama/vulkan/
+runtime/llama/.download/
+runtime/llama/engine-manifest.json
+runtime/llama/THIRD-PARTY-LICENSE.txt

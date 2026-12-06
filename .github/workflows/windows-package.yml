@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - "las_desktop.py"
+      - "engine_runtime.py"
       - "requirements.txt"
+      - "scripts/prepare-engine.ps1"
       - ".github/workflows/windows-package.yml"
 
 permissions:
@@ -15,32 +17,43 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
-      - name: Compile Python source
-        run: python -m py_compile las_desktop.py
-      - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name "Local AI Studio" las_desktop.py
-      - name: Assemble portable folder
+
+      - name: Compile Python sources
+        run: |
+          python -m py_compile las_desktop.py engine_runtime.py
+
+      - name: Build portable desktop application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" las_desktop.py
+
+      - name: Bundle llama.cpp CPU and Vulkan runtimes
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force package/runtime/ollama, package/data | Out-Null
-          Copy-Item "dist/Local AI Studio.exe" package/
-          Copy-Item README.md package/
-          Copy-Item runtime/ollama/README.txt package/runtime/ollama/
-          Set-Content package/PLACE_OLLAMA_RUNTIME_HERE.txt "Place the complete Windows Ollama runtime in runtime/ollama/ before first launch."
-          Compress-Archive -Path package/* -DestinationPath "Local-AI-Studio-Windows.zip" -CompressionLevel Optimal
+          ./scripts/prepare-engine.ps1 -DestinationRoot "dist/Local AI Studio/runtime/llama"
+          New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
+          Copy-Item README.md "dist/Local AI Studio/README.md"
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/Local AI Studio/*" -DestinationPath "Local-AI-Studio-Windows-x64.zip" -CompressionLevel Optimal
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Local-AI-Studio-Windows
-          path: Local-AI-Studio-Windows.zip
+          name: Local-AI-Studio-Windows-x64
+          path: Local-AI-Studio-Windows-x64.zip
           retention-days: 14
