@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import random
 import shutil
 import sqlite3
 import sys
@@ -168,6 +169,17 @@ def set_dark_title_bar(window: QWidget, dark: bool) -> None:
 
 
 
+WELCOME_PHRASES = (
+    "무엇을 도와드릴까요?",
+    "오늘은 어떤 작업을 해볼까요?",
+    "궁금한 것을 편하게 물어보세요.",
+    "코드든 문서든, 같이 살펴볼까요?",
+    "이 컴퓨터 안에서 조용히 처리해 드릴게요.",
+    "무엇부터 시작할까요?",
+    "해결할 일이 있나요?",
+)
+
+
 def connect_db() -> sqlite3.Connection:
     db = sqlite3.connect(DATA / "studio.sqlite3", check_same_thread=False)
     db.row_factory = sqlite3.Row
@@ -278,50 +290,46 @@ class MainWindow(QMainWindow):
 
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setFixedWidth(256)
+        self.sidebar.setFixedWidth(244)
         side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(14, 16, 14, 14)
-        side.setSpacing(4)
-        brand_row = QHBoxLayout()
-        brand_row.setContentsMargins(4, 0, 0, 0)
-        brand_row.setSpacing(10)
-        logo = QLabel("✳")
-        logo.setObjectName("Logo")
-        logo.setFixedSize(32, 32)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand_row.addWidget(logo)
-        name = QLabel("Local AI Studio")
-        name.setObjectName("Brand")
-        brand_row.addWidget(name, 1)
-        side.addLayout(brand_row)
-        side.addSpacing(14)
-        new_chat = QPushButton("＋  새 대화")
-        new_chat.setObjectName("Primary")
-        new_chat.setMinimumHeight(38)
-        new_chat.setCursor(Qt.CursorShape.PointingHandCursor)
-        new_chat.clicked.connect(lambda checked=False: self.new_chat())
-        side.addWidget(new_chat)
-        side.addSpacing(8)
+        side.setContentsMargins(14, 18, 14, 14)
+        side.setSpacing(3)
+        brand = QLabel("Local AI Studio")
+        brand.setObjectName("Brand")
+        brand.setContentsMargins(8, 0, 0, 0)
+        side.addWidget(brand)
+        side.addSpacing(16)
         self.nav_buttons = {}
-        nav_group = QButtonGroup(self)
-        nav_group.setExclusive(True)
-        for key, label in (("chat", "대화"), ("models", "모델 관리"), ("settings", "설정")):
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+
+        def nav_button(key: str, label: str) -> QPushButton:
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda checked=False, target=key: self.navigate(target))
-            nav_group.addButton(button)
+            self.nav_group.addButton(button)
             self.nav_buttons[key] = button
-            side.addWidget(button)
-        self.nav_buttons["chat"].setChecked(True)
-        section = QLabel("최근 대화")
+            return button
+
+        side.addWidget(nav_button("chat", "채팅"))
+        section = QLabel("채팅 목록")
         section.setObjectName("Section")
         side.addWidget(section)
         self.history = QListWidget()
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
         side.addWidget(self.history, 1)
+        side.addSpacing(6)
+        side.addWidget(nav_button("models", "모델 관리"))
+        divider = QFrame()
+        divider.setObjectName("Divider")
+        side.addSpacing(6)
+        side.addWidget(divider)
+        side.addSpacing(6)
+        side.addWidget(nav_button("settings", "설정"))
+        self.nav_buttons["chat"].setChecked(True)
         shell.addWidget(self.sidebar)
 
         column = QWidget()
@@ -331,26 +339,20 @@ class MainWindow(QMainWindow):
         top = QFrame()
         top.setObjectName("Top")
         top_row = QHBoxLayout(top)
-        top_row.setContentsMargins(12, 9, 18, 9)
+        top_row.setContentsMargins(20, 10, 20, 10)
         top_row.setSpacing(10)
-        self.menu_button = QPushButton("☰")
-        self.menu_button.setObjectName("Ghost")
-        self.menu_button.setFixedSize(36, 34)
-        self.menu_button.setToolTip("사이드바 접기/펴기")
-        self.menu_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.menu_button.clicked.connect(self.toggle_sidebar)
-        top_row.addWidget(self.menu_button)
-        self.top_brand = QLabel("Local AI Studio")
-        self.top_brand.setObjectName("Brand")
-        self.top_brand.hide()
-        top_row.addWidget(self.top_brand)
-        top_row.addStretch(1)
         self.model_box = QComboBox()
         self.model_box.setMinimumWidth(240)
+        self.model_box.setToolTip("사용할 모델")
         self.model_box.currentTextChanged.connect(self.set_model)
         top_row.addWidget(self.model_box)
         self.status = StatusPill("○ 모델 미선택")
         top_row.addWidget(self.status)
+        top_row.addStretch(1)
+        new_chat = QPushButton("＋  새 채팅")
+        new_chat.setCursor(Qt.CursorShape.PointingHandCursor)
+        new_chat.clicked.connect(lambda checked=False: self.new_chat())
+        top_row.addWidget(new_chat)
         column_layout.addWidget(top)
 
         self.stack = QStackedWidget()
@@ -371,22 +373,42 @@ class MainWindow(QMainWindow):
         outer.addStretch(1)
         column = QWidget()
         column.setMaximumWidth(860)
+        self.chat_column = column
         outer.addWidget(column, 100)
         outer.addStretch(1)
         layout = QVBoxLayout(column)
         layout.setContentsMargins(0, 14, 0, 18)
         layout.setSpacing(10)
+        self.chat_layout = layout
 
-        header = QHBoxLayout()
-        self.chat_title = QLabel("새 대화")
+        self.chat_header = QWidget()
+        header = QHBoxLayout(self.chat_header)
+        header.setContentsMargins(0, 0, 0, 0)
+        self.chat_title = QLabel("새 채팅")
         self.chat_title.setObjectName("PageTitle")
         header.addWidget(self.chat_title, 1)
-        delete = QPushButton("대화 삭제")
+        delete = QPushButton("채팅 삭제")
         delete.setObjectName("Ghost")
         delete.setCursor(Qt.CursorShape.PointingHandCursor)
         delete.clicked.connect(self.delete_chat)
         header.addWidget(delete)
-        layout.addLayout(header)
+        layout.addWidget(self.chat_header)
+        layout.addStretch(0)
+
+        self.welcome_box = QWidget()
+        welcome = QVBoxLayout(self.welcome_box)
+        welcome.setContentsMargins(0, 0, 0, 14)
+        welcome.setSpacing(8)
+        self.welcome_title = QLabel("")
+        self.welcome_title.setObjectName("Title")
+        self.welcome_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.welcome_title.setWordWrap(True)
+        welcome.addWidget(self.welcome_title)
+        self.welcome_hint = QLabel("")
+        self.welcome_hint.setObjectName("Muted")
+        self.welcome_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        welcome.addWidget(self.welcome_hint)
+        layout.addWidget(self.welcome_box)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -452,7 +474,20 @@ class MainWindow(QMainWindow):
         tools.addWidget(self.send)
         composer_layout.addLayout(tools)
         layout.addWidget(composer)
+        layout.addStretch(0)
+        self.set_empty_chat(True)
         return page
+
+    def set_empty_chat(self, empty: bool) -> None:
+        """빈 채팅은 환영 문구와 입력창을 가운데에, 대화가 시작되면 입력창을 아래로 내린다."""
+        layout = self.chat_layout
+        self.welcome_box.setVisible(empty)
+        self.scroll.setVisible(not empty)
+        self.chat_header.setVisible(not empty)
+        self.chat_column.setMaximumWidth(720 if empty else 860)
+        layout.setStretch(1, 2 if empty else 0)
+        layout.setStretch(layout.count() - 1, 3 if empty else 0)
+        layout.setStretch(layout.indexOf(self.scroll), 0 if empty else 1)
 
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
@@ -634,10 +669,7 @@ class MainWindow(QMainWindow):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
 
-    def toggle_sidebar(self) -> None:
-        show = not self.sidebar.isVisible()
-        self.sidebar.setVisible(show)
-        self.top_brand.setVisible(not show)
+
 
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "models": self.model_page, "settings": self.settings_page}
@@ -645,6 +677,8 @@ class MainWindow(QMainWindow):
         self.nav_buttons[key].setChecked(True)
         if key == "models":
             self.refresh_models()
+        elif key == "chat":
+            self.update_welcome_hint()
 
     def apply_theme(self) -> None:
         app = QApplication.instance()
@@ -943,46 +977,26 @@ class MainWindow(QMainWindow):
         return loaded
 
     def clear_messages(self) -> None:
-        self.welcome = None
         while self.messages.count():
             item = self.messages.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
         self.messages.addStretch(1)
+        self.set_empty_chat(True)
 
     def show_welcome(self) -> None:
         self.clear_messages()
-        welcome = QWidget()
-        box = QVBoxLayout(welcome)
-        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box.setSpacing(10)
-        logo = QLabel("✳")
-        logo.setObjectName("Logo")
-        logo.setFixedSize(52, 52)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setStyleSheet("font-size:24pt;border-radius:15px;")
-        box.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
-        box.addSpacing(6)
-        title = QLabel("무엇을 도와드릴까요?")
-        title.setObjectName("Title")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box.addWidget(title)
-        hint = QLabel("모델 관리에서 GGUF 모델을 준비한 뒤 실행하면 바로 대화할 수 있어요.")
-        hint.setObjectName("Muted")
-        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box.addWidget(hint)
-        go_models = QPushButton("모델 관리로 이동")
-        go_models.setCursor(Qt.CursorShape.PointingHandCursor)
-        go_models.clicked.connect(lambda checked=False: self.navigate("models"))
-        box.addSpacing(8)
-        box.addWidget(go_models, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.welcome = welcome
-        self.messages.insertWidget(0, welcome, 10)
+        self.welcome_title.setText(random.choice(WELCOME_PHRASES))
+        self.update_welcome_hint()
+
+    def update_welcome_hint(self) -> None:
+        if self.engine.is_running():
+            self.welcome_hint.setText("")
+        else:
+            self.welcome_hint.setText("모델을 선택하고 실행하면 바로 대화할 수 있어요  ·  모델 관리")
 
     def bubble(self, role: str, text: str, attachments: list[str] | None = None) -> QLabel:
-        if getattr(self, "welcome", None) is not None:
-            self.welcome.deleteLater()
-            self.welcome = None
+        self.set_empty_chat(False)
         is_user = role == "user"
         frame = QFrame()
         frame.setObjectName("BubbleUser" if is_user else "BubbleAssistant")
@@ -1026,11 +1040,11 @@ class MainWindow(QMainWindow):
         now = time.time()
         cursor = self.db.execute(
             "INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",
-            ("새 대화", self.model, now, now),
+            ("새 채팅", self.model, now, now),
         )
         self.db.commit()
         self.chat_id = cursor.lastrowid
-        self.chat_title.setText("새 대화")
+        self.chat_title.setText("새 채팅")
         self.show_welcome()
         self.refresh_chats()
         self.navigate("chat")
@@ -1129,7 +1143,7 @@ class MainWindow(QMainWindow):
         self.update_attachment_info()
         self.db.execute("UPDATE chats SET updated=?,model=? WHERE id=?", (now, self.model, self.chat_id))
         self.db.commit()
-        if self.chat_title.text() == "새 대화":
+        if self.chat_title.text() == "새 채팅":
             title = text[:36] + ("…" if len(text) > 36 else "")
             self.db.execute("UPDATE chats SET title=? WHERE id=?", (title, self.chat_id))
             self.db.commit()
