@@ -12,7 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -62,6 +62,7 @@ QFrame#Divider{background:@border;border:0;max-height:1px;min-height:1px;}
 QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;}
 QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
 QPlainTextEdit{background:@surface2;border:1px solid @border;border-radius:10px;padding:8px;selection-background-color:@accent;}
+QFrame#ToolCard{background:@surface;border:1px solid @border;border-radius:10px;}
 QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
 QFrame#BubbleAssistant{background:transparent;border:0;}
 QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padding:7px 14px;color:@text;}
@@ -1282,8 +1283,11 @@ class MainWindow(QMainWindow):
         messages = self.load_chat_messages(self.chat_id)
         self.send.setText("■")
         if self.agent_mode.isChecked():
+            self.tool_cards = {}
+            self.tool_layout = self.answer_label.parentWidget().layout()
             self.worker = AgentWorker(messages)
             self.worker.activity.connect(self.agent_activity)
+            self.worker.tool_event.connect(self.agent_tool_event)
             self.worker.approval_requested.connect(self.agent_approval)
             self.worker.completed.connect(self.agent_done)
             self.worker.failed.connect(self.chat_error)
@@ -1298,20 +1302,100 @@ class MainWindow(QMainWindow):
         self.status.setText(message)
 
     def agent_approval(self, request: ApprovalRequest) -> None:
-        dialog = QMessageBox(self)
+        info = request.info or {"label": request.tool_name, "target": "", "detail": request.summary,
+                                "impact": "내용을 확인한 뒤 허용하세요.", "risky": True}
+        dialog = QDialog(self)
         dialog.setWindowTitle("에이전트 작업 승인")
-        dialog.setIcon(QMessageBox.Icon.Question)
-        dialog.setText("에이전트가 파일 또는 로컬 메모리 변경을 요청했습니다.")
-        dialog.setInformativeText(
-            "아래 상세 내용을 확인하세요. 허용을 누르면 앱 내부 작업공간 또는 로컬 메모리만 변경됩니다."
-        )
-        dialog.setDetailedText(request.summary)
-        dialog.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        dialog.setDefaultButton(QMessageBox.StandardButton.No)
-        answer = dialog.exec()
-        request.decide(answer == QMessageBox.StandardButton.Yes)
+        dialog.setModal(True)
+        dialog.setMinimumWidth(540)
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(24, 22, 24, 20)
+        box.setSpacing(8)
+        lead = QLabel("에이전트가 허가를 요청했어요")
+        lead.setObjectName("Muted")
+        box.addWidget(lead)
+        title = QLabel(info["label"])
+        title.setObjectName("PageTitle")
+        box.addWidget(title)
+        box.addSpacing(4)
+        if info.get("target"):
+            caption = QLabel("대상")
+            caption.setObjectName("Muted")
+            box.addWidget(caption)
+            target = QPlainTextEdit(info["target"])
+            target.setReadOnly(True)
+            target.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
+            target.setFixedHeight(72 if "\n" in info["target"] or len(info["target"]) > 70 else 44)
+            box.addWidget(target)
+        if info.get("detail"):
+            caption = QLabel("상세")
+            caption.setObjectName("Muted")
+            box.addWidget(caption)
+            detail = QPlainTextEdit(info["detail"])
+            detail.setReadOnly(True)
+            detail.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
+            detail.setFixedHeight(max(52, min(170, 26 * (info["detail"].count("\n") + 1) + 22)))
+            box.addWidget(detail)
+        impact = QLabel(info.get("impact", ""))
+        impact.setWordWrap(True)
+        if info.get("risky"):
+            impact.setStyleSheet("color:#ef6b63;")
+        else:
+            impact.setObjectName("Muted")
+        box.addWidget(impact)
+        box.addSpacing(8)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        deny = QPushButton("거절")
+        deny.setDefault(True)
+        deny.clicked.connect(dialog.reject)
+        row.addWidget(deny)
+        allow = QPushButton("이번 한 번만 허용")
+        allow.setObjectName("Primary")
+        allow.setAutoDefault(False)
+        allow.clicked.connect(dialog.accept)
+        row.addWidget(allow)
+        box.addLayout(row)
+        deny.setFocus()
+        request.decide(dialog.exec() == QDialog.DialogCode.Accepted)
+
+    def agent_tool_event(self, event: dict) -> None:
+        cards = getattr(self, "tool_cards", None)
+        if cards is None:
+            return
+        card = cards.get(event["id"])
+        if card is None:
+            frame = QFrame()
+            frame.setObjectName("ToolCard")
+            lay = QVBoxLayout(frame)
+            lay.setContentsMargins(14, 9, 14, 9)
+            lay.setSpacing(2)
+            title = QLabel()
+            title.setTextFormat(Qt.TextFormat.RichText)
+            target = QLabel()
+            target.setObjectName("Muted")
+            target.setWordWrap(True)
+            target.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            lay.addWidget(title)
+            lay.addWidget(target)
+            self.tool_layout.insertWidget(len(cards), frame)
+            card = (title, target)
+            cards[event["id"]] = card
+        states = {
+            "running": ("진행 중", "#8e929c"), "waiting": ("승인 대기", "#e8b04a"),
+            "done": ("완료", "#3ecf8e"), "error": ("오류", "#ef6b63"), "denied": ("거절됨", "#ef6b63"),
+        }
+        text, color = states.get(event.get("state", "running"), states["running"])
+        card[0].setText(
+            f'<span style="color:{color}">●</span>&nbsp;&nbsp;<b>{html.escape(event.get("label", ""))}</b>'
+            f'&nbsp;&nbsp;<span style="color:{color}">{text}</span>')
+        shown = (event.get("target") or "").strip().replace("\n", " ")
+        if len(shown) > 160:
+            shown = shown[:160] + "…"
+        note = event.get("note") or ""
+        card[1].setText(shown + (f"\n{note}" if note else ""))
+        card[1].setVisible(bool(shown or note))
+        self.scroll_to_bottom()
 
     def agent_done(self, answer: str) -> None:
         self.answer = answer
