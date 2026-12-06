@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -69,9 +70,41 @@ def runtime_environment() -> dict[str, str]:
 def list_local_models() -> list[Path]:
     prepare_storage()
     return sorted(
-        (p for p in MODEL_DIR.iterdir() if p.is_file() and p.suffix.lower() == ".gguf"),
+        (p for p in MODEL_DIR.iterdir()
+         if p.is_file() and p.suffix.lower() == ".gguf" and "mmproj" not in p.name.lower()),
         key=lambda p: p.name.casefold(),
     )
+
+
+def list_local_projectors() -> list[Path]:
+    prepare_storage()
+    return sorted(
+        (p for p in MODEL_DIR.iterdir()
+         if p.is_file() and p.suffix.lower() == ".gguf" and "mmproj" in p.name.lower()),
+        key=lambda p: p.name.casefold(),
+    )
+
+
+def image_data_url(path: str | Path) -> str:
+    image_path = Path(path).resolve()
+    if image_path.parent != (DATA / "attachments").resolve() or not image_path.is_file():
+        raise RuntimeError("앱 내부에 저장된 이미지 첨부만 사용할 수 있습니다.")
+    return "data:image/png;base64," + base64.b64encode(image_path.read_bytes()).decode("ascii")
+
+
+def build_api_messages(messages: list[dict]) -> list[dict]:
+    result = []
+    for message in messages:
+        text = str(message.get("content") or "")
+        images = message.get("images") or []
+        if images:
+            parts = [{"type": "text", "text": text}]
+            for image_path in images:
+                parts.append({"type": "image_url", "image_url": {"url": image_data_url(image_path)}})
+            result.append({"role": message["role"], "content": parts})
+        else:
+            result.append({"role": message["role"], "content": text})
+    return result
 
 
 def valid_repo_id(repo: str) -> bool:
@@ -225,14 +258,18 @@ class LocalEngine:
         except OSError:
             return "로그 파일을 읽을 수 없습니다."
 
-    def _launch_backend(self, backend: str, executable: Path, model_path: Path) -> tuple[bool, str]:
+    def _launch_backend(
+        self, backend: str, executable: Path, model_path: Path, projector_path: Path | None
+    ) -> tuple[bool, str]:
         log_path = LOG_DIR / f"llama-server-{backend}.log"
         command = [
             str(executable), "--model", str(model_path),
             "--host", HOST, "--port", str(PORT),
-            "--alias", API_MODEL, "--ctx-size", "4096",
-            "--n-gpu-layers", "999", "--flash-attn", "auto",
+            "--alias", API_MODEL, "--ctx-size", "8192",
+            "--n-gpu-layers", "999", "--flash-attn", "auto", "--jinja",
         ]
+        if projector_path is not None:
+            command.extend(["--mmproj", str(projector_path)])
         log_handle = log_path.open("ab")
         try:
             self.process = subprocess.Popen(
@@ -261,13 +298,22 @@ class LocalEngine:
         self.stop()
         return False, f"{backend.upper()} 엔진 준비 시간이 초과됐습니다.\n{detail}"
 
-    def start(self, model_path: Path) -> str:
+    def start(self, model_path: Path, projector_path: Path | None = None) -> str:
         model_path = model_path.resolve()
         if model_path.parent != MODEL_DIR.resolve() or not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise RuntimeError("앱 내부에 저장된 GGUF 모델을 선택해야 합니다.")
+        if projector_path is not None:
+            projector_path = projector_path.resolve()
+            if (
+                projector_path.parent != MODEL_DIR.resolve()
+                or not projector_path.is_file()
+                or projector_path.suffix.lower() != ".gguf"
+                or "mmproj" not in projector_path.name.lower()
+            ):
+                raise RuntimeError("비전 projector는 앱 내부의 mmproj GGUF 파일이어야 합니다.")
         with self.lock:
             if self.process and self.process.poll() is None:
-                if self.model_path == model_path:
+                if self.model_path == model_path and getattr(self, "projector_path", None) == projector_path:
                     return f"{self.backend.upper()} 엔진이 이미 실행 중입니다."
                 self.stop()
             if self._port_is_open():
@@ -284,8 +330,9 @@ class LocalEngine:
             attempts.append(("cpu", cpu_exe))
             failures = []
             for backend, executable in attempts:
-                ok, message = self._launch_backend(backend, executable, model_path)
+                ok, message = self._launch_backend(backend, executable, model_path, projector_path)
                 if ok:
+                    self.projector_path = projector_path
                     return message
                 failures.append(message)
             raise RuntimeError("\n\n".join(failures))
@@ -297,6 +344,7 @@ class LocalEngine:
         with self.lock:
             process, self.process = self.process, None
             self.model_path = None
+            self.projector_path = None
             self.backend = ""
         if process and process.poll() is None:
             process.terminate()
@@ -338,7 +386,7 @@ class ChatWorker(QThread):
     def run(self) -> None:
         payload = {
             "model": API_MODEL,
-            "messages": self.messages,
+            "messages": build_api_messages(self.messages),
             "stream": True,
             "stream_options": {"include_usage": True},
             "temperature": 0.7,
