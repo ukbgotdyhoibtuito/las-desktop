@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 import random
 import shutil
 import sqlite3
@@ -9,10 +10,10 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -47,8 +48,9 @@ QSS_TEMPLATE = """
 QWidget{color:@text;}
 QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background:@bg;}
 QLabel{background:transparent;}
-QFrame#Sidebar{background:@side;border:0;border-right:1px solid @border;}
-QFrame#Top{background:@bg;border:0;border-bottom:1px solid @border;}
+QFrame#Sidebar{background:@side;border:1px solid @border;border-radius:16px;}
+QFrame#HistoryWrap{background:transparent;border:0;}
+QFrame#Top{background:@bg;border:0;}
 QLabel#Logo{background:@accent;color:@onAccent;border-radius:9px;font-size:14pt;}
 QLabel#Brand{font-size:11.5pt;font-weight:600;}
 QLabel#Title{font-size:18pt;font-weight:600;}
@@ -158,6 +160,8 @@ class StatusPill(QLabel):
             plain = plain[1:].strip()
         super().setText(dot + html.escape(plain))
         self.setToolTip(plain)
+        idle = text.strip()[:1] == "○" and re.match(r"○\s*(모델 미선택|모델 미설치|모델 \d+개 준비됨)", text.strip())
+        self.setVisible(not idle)
 
 def _colorref(hex_color: str) -> int:
     value = hex_color.lstrip("#")
@@ -333,11 +337,20 @@ class MainWindow(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
 
+        side_holder = QWidget()
+        side_holder.setFixedWidth(272)
+        holder_layout = QVBoxLayout(side_holder)
+        holder_layout.setContentsMargins(14, 14, 2, 14)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setFixedWidth(244)
+        shadow = QGraphicsDropShadowEffect(self.sidebar)
+        shadow.setBlurRadius(30)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 80))
+        self.sidebar.setGraphicsEffect(shadow)
+        holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(14, 18, 14, 14)
+        side.setContentsMargins(12, 16, 12, 12)
         side.setSpacing(3)
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(8, 0, 0, 0)
@@ -354,25 +367,32 @@ class MainWindow(QMainWindow):
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
 
-        def nav_button(key: str, label: str) -> QPushButton:
+        def nav_button(key: str, label: str, handler=None) -> QPushButton:
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.clicked.connect(lambda checked=False, target=key: self.navigate(target))
+            button.clicked.connect(handler or (lambda checked=False, target=key: self.navigate(target)))
             self.nav_group.addButton(button)
             self.nav_buttons[key] = button
             return button
 
-        side.addWidget(nav_button("chat", "채팅"))
-        section = QLabel("채팅 목록")
-        section.setObjectName("Section")
-        side.addWidget(section)
+        side.addWidget(nav_button("chat", "채팅", lambda checked=False: self.chat_nav_clicked()))
+        self.history_wrap = QFrame()
+        self.history_wrap.setObjectName("HistoryWrap")
+        self.history_wrap.setMaximumHeight(0)
+        wrap_layout = QVBoxLayout(self.history_wrap)
+        wrap_layout.setContentsMargins(0, 2, 0, 4)
         self.history = QListWidget()
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
-        side.addWidget(self.history, 1)
-        side.addSpacing(6)
+        wrap_layout.addWidget(self.history)
+        self.history_open = False
+        self.history_anim = QPropertyAnimation(self.history_wrap, b"maximumHeight", self)
+        self.history_anim.setDuration(240)
+        self.history_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        side.addWidget(self.history_wrap)
+        side.addStretch(1)
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
         divider = QFrame()
@@ -382,7 +402,7 @@ class MainWindow(QMainWindow):
         side.addSpacing(6)
         side.addWidget(nav_button("settings", "설정"))
         self.nav_buttons["chat"].setChecked(True)
-        shell.addWidget(self.sidebar)
+        shell.addWidget(side_holder)
 
         column = QWidget()
         column_layout = QVBoxLayout(column)
@@ -396,6 +416,7 @@ class MainWindow(QMainWindow):
         self.model_box = QComboBox()
         self.model_box.setMinimumWidth(240)
         self.model_box.setToolTip("사용할 모델")
+        self.model_box.setPlaceholderText("모델 없음 · 모델 관리에서 받기")
         self.model_box.currentTextChanged.connect(self.set_model)
         top_row.addWidget(self.model_box)
         self.status = StatusPill("○ 모델 미선택")
@@ -982,6 +1003,21 @@ class MainWindow(QMainWindow):
 
 
 
+    def chat_nav_clicked(self) -> None:
+        """채팅 버튼: 채팅 화면으로 가고, 목록을 아래로 부드럽게 펼치거나 접는다."""
+        on_chat = self.stack.currentWidget() is self.chat_page_widget
+        self.navigate("chat")
+        self.set_history_open(not self.history_open if on_chat else True)
+
+    def set_history_open(self, opened: bool) -> None:
+        self.history_open = opened
+        rows = max(1, self.history.count())
+        target = min(280, rows * 38 + 14) if opened else 0
+        self.history_anim.stop()
+        self.history_anim.setStartValue(self.history_wrap.maximumHeight() if self.history_wrap.maximumHeight() < 5000 else 0)
+        self.history_anim.setEndValue(target)
+        self.history_anim.start()
+
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "models": self.model_page, "settings": self.settings_page}
         self.stack.setCurrentWidget(pages[key])
@@ -1353,6 +1389,12 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
             self.history.addItem(item)
+        if not self.history.count():
+            empty = QListWidgetItem("아직 채팅이 없어요")
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.history.addItem(empty)
+        if getattr(self, "history_open", False):
+            self.history_wrap.setMaximumHeight(min(280, max(1, self.history.count()) * 38 + 14))
 
     def new_chat(self) -> None:
         self.stop_chat()
