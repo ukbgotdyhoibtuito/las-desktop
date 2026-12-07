@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -66,6 +66,15 @@ QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;
 QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
 QPlainTextEdit{background:@surface2;border:1px solid @border;border-radius:10px;padding:8px;selection-background-color:@accent;}
 QFrame#ToolCard{background:@surface;border:1px solid @border;border-radius:10px;}
+QFrame#ModelCard{background:@surface;border:1px solid @border;border-radius:12px;}
+QFrame#ModelCard:hover{border-color:@accent;}
+QFrame#ModelCard[rec="true"]{border-color:@accent;background:@accentSoft;}
+QFrame#ModelCard[dim="true"]{background:@surface;}
+QLabel#Tag{border:1px solid @border;border-radius:10px;padding:1px 9px;color:@muted;font-size:8.5pt;}
+QLabel#Tag[kind="ok"]{color:@ok;border-color:@ok;}
+QLabel#Tag[kind="warn"]{color:@warn;border-color:@warn;}
+QLabel#Tag[kind="bad"]{color:@danger;border-color:@danger;}
+QLabel#Tag[kind="rec"]{color:@accent;border-color:@accent;background:@accentSoft;}
 QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
 QFrame#BubbleUser QLabel{color:#ffffff;}
 QFrame#BubbleUser QLabel#Muted{color:rgba(255,255,255,0.75);}
@@ -220,6 +229,47 @@ WELCOME_PHRASES = (
     "무엇부터 시작할까요?",
     "해결할 일이 있나요?",
 )
+
+
+# 추천 모델 카드. 파일은 해당 저장소에서 quant 이름이 들어간 GGUF를 골라 받는다. gb 는 대략적인 파일 크기.
+MODEL_CATALOG = (
+    {"name": "Qwen3 0.6B", "repo": "unsloth/Qwen3-0.6B-GGUF", "quant": "Q4_K_M", "key": "qwen306b", "gb": 0.4,
+     "lang": "다국어(한국어 보통)", "desc": "저사양용. 가볍고 빠른 기본 모델"},
+    {"name": "Gemma 3 1B IT", "repo": "ggml-org/gemma-3-1b-it-GGUF", "quant": "Q4_K_M", "key": "gemma31bit", "gb": 0.8,
+     "lang": "다국어(한국어 양호)", "desc": "구글 소형 모델. 일반 사양의 한국어 대화용"},
+    {"name": "Qwen3 1.7B", "repo": "unsloth/Qwen3-1.7B-GGUF", "quant": "Q4_K_M", "key": "qwen317b", "gb": 1.1,
+     "lang": "다국어(한국어 보통)", "desc": "중간 사양용. 속도와 품질의 균형"},
+    {"name": "Qwen3 4B", "repo": "unsloth/Qwen3-4B-GGUF", "quant": "Q4_K_M", "key": "qwen34b", "gb": 2.5,
+     "lang": "다국어(한국어 양호)", "desc": "고성능 PC용. 검증된 큰 모델"},
+    {"name": "Gemma 3 4B IT", "repo": "ggml-org/gemma-3-4b-it-GGUF", "quant": "Q4_K_M", "key": "gemma34bit", "gb": 2.5,
+     "lang": "다국어(한국어 우수)", "desc": "이미지 입력도 가능한 모델. 이미지는 mmproj 파일을 직접 받기에서 함께 받아야 해요"},
+    {"name": "Qwen3 8B", "repo": "unsloth/Qwen3-8B-GGUF", "quant": "Q4_K_M", "key": "qwen38b", "gb": 5.0,
+     "lang": "다국어(한국어 우수)", "desc": "여유 있는 GPU/RAM용. 답변 품질이 높아요"},
+    {"name": "Gemma 3 12B IT", "repo": "ggml-org/gemma-3-12b-it-GGUF", "quant": "Q4_K_M", "key": "gemma312bit", "gb": 7.3,
+     "lang": "다국어(한국어 우수)", "desc": "고사양용 큰 모델. 메모리를 많이 써요"},
+)
+
+
+class ModelCard(QFrame):
+    """클릭할 수 있는 모델 카드."""
+
+    def __init__(self, on_click):
+        super().__init__()
+        self.setObjectName("ModelCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._on_click = on_click
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._on_click()
+        super().mousePressEvent(event)
+
+
+def make_tag(text: str, kind: str = "") -> QLabel:
+    tag = QLabel(text)
+    tag.setObjectName("Tag")
+    tag.setProperty("kind", kind)
+    return tag
 
 
 def connect_db() -> sqlite3.Connection:
@@ -858,9 +908,25 @@ class MainWindow(QMainWindow):
         return box
 
     def models_page(self) -> QWidget:
-        page, layout = self.page_shell("모델 관리", "Hugging Face의 GGUF 모델을 앱 폴더에 직접 받아 로컬에서 실행합니다.")
+        page, layout = self.page_shell("모델 관리", "내 컴퓨터에 맞는 모델을 골라 받고 실행합니다. 받은 모델은 모두 이 컴퓨터 안에서만 실행돼요.", scroll=True)
 
-        get_card, get_box = self.card("모델 받기", "저장소 ID를 입력해 파일 목록을 불러온 뒤, 받을 파일을 고르세요. 선택한 파일만 다운로드됩니다.")
+        grid_card, grid_box = self.card("추천 모델", "카드를 누르면 받아서 바로 실행해요. 이미 받은 모델은 곧바로 실행됩니다. 크기와 적합도는 대략적인 추정이에요.")
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setTextVisible(False)
+        grid_box.addWidget(self.progress)
+        self.progress_text = QLabel("다운로드는 선택한 모델에 대해서만 시작됩니다.")
+        self.progress_text.setObjectName("Muted")
+        grid_box.addWidget(self.progress_text)
+        self.card_grid = QGridLayout()
+        self.card_grid.setSpacing(12)
+        self.card_grid.setColumnStretch(0, 1)
+        self.card_grid.setColumnStretch(1, 1)
+        grid_box.addLayout(self.card_grid)
+        layout.addWidget(grid_card)
+
+        get_card, get_box = self.card("직접 받기", "Hugging Face 저장소 ID를 입력해 원하는 GGUF 파일(비전 인코더 mmproj 포함)을 직접 골라 받습니다.")
         repo_row = QHBoxLayout()
         self.repo_input = QLineEdit()
         self.repo_input.setPlaceholderText("저장소 ID · 예: ggml-org/gemma-3-1b-it-GGUF")
@@ -878,14 +944,6 @@ class MainWindow(QMainWindow):
         self.download_button.clicked.connect(self.download_model)
         file_row.addWidget(self.download_button)
         get_box.addLayout(file_row)
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.setTextVisible(False)
-        get_box.addWidget(self.progress)
-        self.progress_text = QLabel("다운로드는 선택한 모델에 대해서만 시작됩니다.")
-        self.progress_text.setObjectName("Muted")
-        get_box.addWidget(self.progress_text)
         layout.addWidget(get_card)
 
         mine_card, mine_box = self.card("내 모델", "앱 폴더에 저장된 텍스트·비전 모델입니다. 목록에서 고른 뒤 사용하거나 삭제하세요.")
@@ -895,6 +953,7 @@ class MainWindow(QMainWindow):
         mine_box.addWidget(self.recommend_label)
         self.model_list = QListWidget()
         self.model_list.setMinimumHeight(110)
+        self.model_list.setMaximumHeight(220)
         mine_box.addWidget(self.model_list, 1)
         projector_row = QHBoxLayout()
         projector_label = QLabel("비전 인코더 (mmproj)")
@@ -908,7 +967,7 @@ class MainWindow(QMainWindow):
         self.delete_projector_button.clicked.connect(self.delete_projector)
         projector_row.addWidget(self.delete_projector_button)
         mine_box.addLayout(projector_row)
-        layout.addWidget(mine_card, 1)
+        layout.addWidget(mine_card)
 
         footer = QHBoxLayout()
         footer.setSpacing(8)
@@ -929,8 +988,10 @@ class MainWindow(QMainWindow):
         self.connect_button.clicked.connect(self.connect_engine)
         footer.addWidget(self.connect_button)
         layout.addLayout(footer)
+        layout.addStretch(1)
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pending_quant = None
         return page
 
     def settings_screen(self) -> QWidget:
@@ -1112,6 +1173,82 @@ class MainWindow(QMainWindow):
             self.status.setText(f"● {self.engine.backend.upper()} 엔진 실행 중")
         else:
             self.status.setText(f"○ 모델 {len(local_models)}개 준비됨 · 비전 인코더 {len(local_projectors)}개")
+        if hasattr(self, "card_grid"):
+            self.rebuild_model_cards()
+
+    def entry_fit(self, entry: dict) -> str:
+        budget = model_budget_gb(self.hardware) if self.hardware else None
+        if not budget:
+            return ""
+        return "ok" if entry["gb"] <= budget * 0.7 else ("low" if entry["gb"] <= budget else "bad")
+
+    def saved_file_for(self, entry: dict) -> str:
+        for path in list_local_models():
+            if entry["key"] in re.sub(r"[^a-z0-9]", "", path.name.lower()):
+                return path.name
+        return ""
+
+    def rebuild_model_cards(self) -> None:
+        while self.card_grid.count():
+            item = self.card_grid.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        fits = {entry["key"]: self.entry_fit(entry) for entry in MODEL_CATALOG}
+        recommended = ""
+        for entry in MODEL_CATALOG:
+            if fits[entry["key"]] == "ok":
+                recommended = entry["key"]
+        for index, entry in enumerate(MODEL_CATALOG):
+            saved = self.saved_file_for(entry)
+            fit = fits[entry["key"]]
+            card = ModelCard(lambda e=entry, f=saved: self.catalog_card_clicked(e, f))
+            card.setProperty("rec", "true" if entry["key"] == recommended else "false")
+            box = QVBoxLayout(card)
+            box.setContentsMargins(16, 14, 16, 14)
+            box.setSpacing(8)
+            name = QLabel(entry["name"])
+            name.setObjectName("CardTitle")
+            box.addWidget(name)
+            tags = QHBoxLayout()
+            tags.setSpacing(5)
+            if entry["key"] == recommended:
+                tags.addWidget(make_tag("추천", "rec"))
+            tags.addWidget(make_tag(f"약 {entry['gb']:.1f} GB"))
+            if fit:
+                tags.addWidget(make_tag({"ok": "실행 가능", "low": "사양 부족 가능", "bad": "실행 불가"}[fit],
+                                        {"ok": "ok", "low": "warn", "bad": "bad"}[fit]))
+            tags.addWidget(make_tag("저장됨" if saved else "미다운로드", "ok" if saved else ""))
+            tags.addStretch(1)
+            box.addLayout(tags)
+            info = QLabel(f"{entry['desc']}\n언어: {entry['lang']}")
+            info.setObjectName("Muted")
+            info.setWordWrap(True)
+            box.addWidget(info)
+            box.addStretch(1)
+            self.card_grid.addWidget(card, index // 2, index % 2)
+
+    def catalog_card_clicked(self, entry: dict, saved_file: str) -> None:
+        if saved_file:
+            self.model_box.setCurrentText(saved_file)
+            self.navigate("chat")
+            self.connect_engine()
+            return
+        if self.download_worker and self.download_worker.isRunning():
+            QMessageBox.information(self, "모델 다운로드", "이미 다운로드 중이에요. 끝난 뒤 다시 눌러 주세요.")
+            return
+        if self.entry_fit(entry) in ("low", "bad"):
+            answer = QMessageBox.question(
+                self, "모델 다운로드", "이 컴퓨터에서는 실행이 어려울 수 있어요. 그래도 받을까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.pending_quant = entry["quant"]
+        self.repo_input.setText(entry["repo"])
+        self.progress_text.setText(f"{entry['name']} 파일 정보를 확인하고 있어요…")
+        self.fetch_model_catalog()
 
     def fetch_model_catalog(self) -> None:
         repo = self.repo_input.text().strip()
@@ -1133,7 +1270,16 @@ class MainWindow(QMainWindow):
                 kind = "비전 인코더" if "mmproj" in item["name"].lower() else "모델"
                 self.remote_files.addItem(f"[{kind}] {item['name']}{suffix}", item["name"])
         self.progress_text.setText(message)
-        if not ok:
+        quant, self.pending_quant = self.pending_quant, None
+        if ok and quant:
+            for index in range(self.remote_files.count()):
+                name = self.remote_files.itemData(index)
+                if quant.lower() in name.lower() and "mmproj" not in name.lower():
+                    self.remote_files.setCurrentIndex(index)
+                    self.download_model()
+                    return
+            QMessageBox.information(self, "모델 다운로드", "알맞은 파일을 찾지 못했어요. 아래 '직접 받기'에서 파일을 골라 주세요.")
+        elif not ok:
             QMessageBox.warning(self, "모델 목록", message)
 
     def download_model(self) -> None:
