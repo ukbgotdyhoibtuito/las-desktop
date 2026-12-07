@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from engine_runtime import (
-    DATA, MODEL_DIR, TUNING, BenchWorker, ChatWorker, HardwareWorker, model_budget_gb, EngineStartWorker, HuggingFaceCatalogWorker,
+    DATA, MODEL_DIR, TUNING, BenchWorker, ChatWorker, HardwareWorker, model_budget_gb, EngineStartWorker, HuggingFaceCatalogWorker, HuggingFaceSearchWorker, parse_repo_input,
     LocalEngine, ModelDownloadWorker, list_local_models, list_local_projectors,
     prepare_storage,
 )
@@ -320,6 +320,8 @@ class MainWindow(QMainWindow):
         self.hardware = None
         self.bench_worker = None
         self.hardware_worker = None
+        self.current_repo = ""
+        self.search_worker = None
         self.load_tuning()
         self.build()
         self.apply_theme()
@@ -926,15 +928,24 @@ class MainWindow(QMainWindow):
         grid_box.addLayout(self.card_grid)
         layout.addWidget(grid_card)
 
-        get_card, get_box = self.card("직접 받기", "Hugging Face 저장소 ID를 입력해 원하는 GGUF 파일(비전 인코더 mmproj 포함)을 직접 골라 받습니다.")
+        get_card, get_box = self.card("직접 받기", "이름만 검색하면 Hugging Face의 GGUF 모델이 인기순으로 나와요. 모델을 고르면 파일과 크기가 보이고, 이 PC에 맞는 파일을 미리 골라 둡니다.")
         repo_row = QHBoxLayout()
         self.repo_input = QLineEdit()
-        self.repo_input.setPlaceholderText("저장소 ID · 예: ggml-org/gemma-3-1b-it-GGUF")
+        self.repo_input.setPlaceholderText("모델 이름으로 검색 (예: qwen, gemma, llama) 또는 허깅페이스 주소 붙여넣기")
+        self.repo_input.returnPressed.connect(self.search_models)
         repo_row.addWidget(self.repo_input, 1)
-        self.find_models_button = QPushButton("목록 불러오기")
-        self.find_models_button.clicked.connect(self.fetch_model_catalog)
+        self.find_models_button = QPushButton("검색")
+        self.find_models_button.clicked.connect(lambda checked=False: self.search_models())
         repo_row.addWidget(self.find_models_button)
         get_box.addLayout(repo_row)
+        self.search_results = QListWidget()
+        self.search_results.setMaximumHeight(190)
+        self.search_results.hide()
+        self.search_results.itemClicked.connect(self.search_result_clicked)
+        get_box.addWidget(self.search_results)
+        self.repo_label = QLabel("")
+        self.repo_label.setObjectName("Muted")
+        get_box.addWidget(self.repo_label)
         file_row = QHBoxLayout()
         self.remote_files = QComboBox()
         self.remote_files.setMinimumWidth(300)
@@ -1246,12 +1257,50 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.pending_quant = entry["quant"]
-        self.repo_input.setText(entry["repo"])
+        self.current_repo = entry["repo"]
         self.progress_text.setText(f"{entry['name']} 파일 정보를 확인하고 있어요…")
         self.fetch_model_catalog()
 
+    def search_models(self) -> None:
+        text = self.repo_input.text().strip()
+        if not text:
+            return
+        repo = parse_repo_input(text)
+        if repo:
+            self.search_results.hide()
+            self.current_repo = repo
+            self.fetch_model_catalog()
+            return
+        if self.search_worker and self.search_worker.isRunning():
+            return
+        self.find_models_button.setEnabled(False)
+        self.progress_text.setText("Hugging Face에서 모델을 검색하고 있어요…")
+        self.search_worker = HuggingFaceSearchWorker(text)
+        self.search_worker.completed.connect(self.search_done)
+        self.search_worker.start()
+
+    def search_done(self, ok: bool, message: str, results: list) -> None:
+        self.find_models_button.setEnabled(True)
+        self.progress_text.setText(message)
+        self.search_results.clear()
+        if not ok:
+            self.search_results.hide()
+            return
+        for row in results:
+            downloads = row["downloads"]
+            shown = f"{downloads / 1_000_000:.1f}M" if downloads >= 1_000_000 else (f"{downloads / 1000:.0f}K" if downloads >= 1000 else str(downloads))
+            item = QListWidgetItem(f"{row['id']}\n↓ {shown}  ·  ♥ {row['likes']}")
+            item.setData(Qt.ItemDataRole.UserRole, row["id"])
+            self.search_results.addItem(item)
+        self.search_results.show()
+
+    def search_result_clicked(self, item: QListWidgetItem) -> None:
+        self.current_repo = item.data(Qt.ItemDataRole.UserRole)
+        self.fetch_model_catalog()
+
     def fetch_model_catalog(self) -> None:
-        repo = self.repo_input.text().strip()
+        repo = self.current_repo or self.repo_input.text().strip()
+        self.repo_label.setText(f"선택한 모델: {repo}")
         if self.catalog_worker and self.catalog_worker.isRunning():
             return
         self.find_models_button.setEnabled(False)
@@ -1263,13 +1312,30 @@ class MainWindow(QMainWindow):
     def catalog_loaded(self, ok: bool, message: str, files: list) -> None:
         self.find_models_button.setEnabled(True)
         self.remote_files.clear()
+        budget = model_budget_gb(self.hardware) if self.hardware else None
+        best_index = -1
         if ok:
             for item in files:
                 size = item.get("size")
-                suffix = f" · {size / (1024 ** 3):.2f} GB" if isinstance(size, int) else ""
-                kind = "비전 인코더" if "mmproj" in item["name"].lower() else "모델"
+                is_projector = "mmproj" in item["name"].lower()
+                suffix = ""
+                if isinstance(size, int):
+                    size_gb = size / (1024 ** 3)
+                    suffix = f" · {size_gb:.2f} GB"
+                    if budget and not is_projector:
+                        suffix += " · 쾌적" if size_gb <= budget * 0.7 else (" · 여유 적음" if size_gb <= budget else " · 이 PC에는 무거움")
+                kind = "비전 인코더" if is_projector else "모델"
                 self.remote_files.addItem(f"[{kind}] {item['name']}{suffix}", item["name"])
-        self.progress_text.setText(message)
+                if not is_projector and isinstance(size, int):
+                    fits = (not budget) or size / (1024 ** 3) <= budget * 0.7
+                    lower = item["name"].lower()
+                    if fits and "q4_k_m" in lower:
+                        best_index = self.remote_files.count() - 1
+                    elif fits and best_index < 0 and ("q4" in lower or "q5" in lower):
+                        best_index = self.remote_files.count() - 1
+            if best_index >= 0:
+                self.remote_files.setCurrentIndex(best_index)
+        self.progress_text.setText(message + (" 이 PC에 맞는 파일을 미리 골라 뒀어요." if best_index >= 0 else ""))
         quant, self.pending_quant = self.pending_quant, None
         if ok and quant:
             for index in range(self.remote_files.count()):
@@ -1283,7 +1349,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "모델 목록", message)
 
     def download_model(self) -> None:
-        repo = self.repo_input.text().strip()
+        repo = self.current_repo or self.repo_input.text().strip()
         filename = self.remote_files.currentData()
         if not filename:
             QMessageBox.information(self, "모델 다운로드", "먼저 모델 목록을 불러오고 GGUF 파일을 선택하세요.")

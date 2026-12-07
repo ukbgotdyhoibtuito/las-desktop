@@ -255,7 +255,7 @@ class HuggingFaceCatalogWorker(QThread):
         if not valid_repo_id(self.repo_id):
             self.completed.emit(False, "Hugging Face 저장소 주소는 사용자/모델 형식으로 입력하세요.", [])
             return
-        url = "https://huggingface.co/api/models/" + urllib.parse.quote(self.repo_id, safe="/")
+        url = "https://huggingface.co/api/models/" + urllib.parse.quote(self.repo_id, safe="/") + "?blobs=true"
         request = urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"})
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
@@ -289,6 +289,43 @@ class HuggingFaceCatalogWorker(QThread):
             )
         except Exception as exc:
             self.completed.emit(False, f"모델 목록을 불러오지 못했습니다: {exc}", [])
+
+
+class HuggingFaceSearchWorker(QThread):
+    """Hugging Face 에서 GGUF 모델을 이름으로 검색한다(다운로드 많은 순)."""
+    completed = Signal(bool, str, object)
+
+    def __init__(self, query: str):
+        super().__init__()
+        self.query = query.strip()
+
+    def run(self) -> None:
+        params = urllib.parse.urlencode({
+            "search": self.query, "filter": "gguf", "sort": "downloads", "direction": "-1", "limit": "24",
+        })
+        request = urllib.request.Request(
+            "https://huggingface.co/api/models?" + params, headers={"User-Agent": "Local-AI-Studio-Desktop"})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            results = [
+                {"id": item.get("id", ""), "downloads": item.get("downloads", 0), "likes": item.get("likes", 0)}
+                for item in payload if item.get("id")
+            ]
+            if not results:
+                self.completed.emit(False, "검색 결과가 없습니다. 다른 이름으로 검색해 보세요.", [])
+                return
+            self.completed.emit(True, f"GGUF 모델 {len(results)}개를 찾았습니다.", results)
+        except Exception as exc:
+            self.completed.emit(False, f"검색하지 못했습니다: {exc}", [])
+
+
+def parse_repo_input(text: str) -> str:
+    """'owner/name' 이나 huggingface.co 주소에서 저장소 ID를 뽑는다. 아니면 빈 문자열."""
+    text = text.strip()
+    match = re.search(r"huggingface\.co/([\w.-]+/[\w.-]+)", text)
+    candidate = match.group(1) if match else text
+    return candidate if valid_repo_id(candidate) else ""
 
 
 class ModelDownloadWorker(QThread):
