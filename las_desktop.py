@@ -34,8 +34,8 @@ from vision_runtime import ScreenCaptureOverlay, import_image
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
 PALETTES = {
     "dark": dict(
-        bg="#141413", side="#1e1e1c", surface="#1e1e1c", surface2="#262624", hover="#2c2c2a",
-        border="#302f2c", text="#ececea", muted="#9a9a94", accent="#6b8cff", accentHover="#839eff",
+        bg="#0f1420", side="#161d2c", surface="#161d2c", surface2="#1e2739", hover="#26324a",
+        border="#27324a", text="#e6ebf5", muted="#8f9ab3", accent="#6b8cff", accentHover="#839eff",
         accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#6b8cff",
         ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
