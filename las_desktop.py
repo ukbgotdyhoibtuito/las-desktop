@@ -1383,7 +1383,7 @@ class MainWindow(QMainWindow):
     def set_history_open(self, opened: bool) -> None:
         self.history_open = opened
         rows = max(1, self.history.count())
-        target = min(280, rows * 38 + 14) if opened else 0
+        target = min(320, rows * 38 + 58) if opened else 0
         self.history_anim.stop()
         self.history_anim.setStartValue(self.history_wrap.maximumHeight() if self.history_wrap.maximumHeight() < 5000 else 0)
         self.history_anim.setEndValue(target)
