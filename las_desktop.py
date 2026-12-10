@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtGui import (QColor, QDesktopServices, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap,
+                           QShortcut)
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -580,6 +581,8 @@ class MainWindow(QMainWindow):
         self.welcome_hint = QLabel("")
         self.welcome_hint.setObjectName("Muted")
         self.welcome_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.welcome_hint.setTextFormat(Qt.TextFormat.RichText)
+        self.welcome_hint.linkActivated.connect(lambda _link: self.navigate("models"))
         welcome.addWidget(self.welcome_hint)
         layout.addWidget(self.welcome_box)
 
@@ -604,6 +607,9 @@ class MainWindow(QMainWindow):
         self.input.setPlaceholderText("메시지를 입력하세요  ·  Enter 전송 / Shift+Enter 줄바꿈")
         self.input.setFixedHeight(40)
         self.input.installEventFilter(self)
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_chat_shortcut)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_input_shortcut)
+        QShortcut(QKeySequence("Escape"), self, activated=self.escape_shortcut)
         self.input.textChanged.connect(self.fit_input_height)
         composer_layout.addWidget(self.input)
 
@@ -1671,9 +1677,13 @@ class MainWindow(QMainWindow):
     def engine_started(self, ok: bool, message: str) -> None:
         self.connect_button.setEnabled(True)
         self.engine_text.setText(message)
+        pending = getattr(self, "send_after_start", False)
+        self.send_after_start = False
         if ok:
             self.status.setText(f"● {self.engine.backend.upper()} 엔진 실행 중")
             self.navigate("chat")
+            if pending and self.input.toPlainText().strip():
+                QTimer.singleShot(0, self.send_message)
         else:
             self.status.setText("○ 엔진 시작 실패")
             QMessageBox.warning(self, "실행 엔진", message)
@@ -1794,7 +1804,10 @@ class MainWindow(QMainWindow):
         if self.engine.is_running():
             self.welcome_hint.setText("")
         else:
-            self.welcome_hint.setText("모델을 선택하고 실행하면 바로 대화할 수 있어요  ·  모델 관리")
+            if self.model:
+                self.welcome_hint.setText("메시지를 보내면 선택한 모델이 자동으로 켜져요")
+            else:
+                self.welcome_hint.setText('받은 모델이 없어요  ·  <a href="models" style="color:#6b8cff;">모델 받으러 가기</a>')
 
     def bubble(self, role: str, text: str, attachments: list[str] | None = None) -> QLabel:
         self.set_empty_chat(False)
@@ -1841,6 +1854,19 @@ class MainWindow(QMainWindow):
             self.history.addItem(empty)
         if getattr(self, "history_open", False):
             self.history_wrap.setMaximumHeight(min(280, max(1, self.history.count()) * 38 + 14))
+
+    def new_chat_shortcut(self) -> None:
+        self.navigate("chat")
+        self.new_chat()
+        self.input.setFocus()
+
+    def focus_input_shortcut(self) -> None:
+        self.navigate("chat")
+        self.input.setFocus()
+
+    def escape_shortcut(self) -> None:
+        if self.worker and self.worker.isRunning():
+            self.stop_chat()
 
     def new_chat(self) -> None:
         self.stop_chat()
@@ -1927,10 +1953,18 @@ class MainWindow(QMainWindow):
                 )
                 return
         if not self.engine.is_running():
-            QMessageBox.warning(self, "로컬 AI", "모델 관리에서 선택한 모델을 먼저 실행하세요.")
+            if self.model:
+                # 모델이 골라져 있으면 알아서 켜고, 켜지면 입력한 내용을 그대로 보낸다
+                if not (self.engine_worker and self.engine_worker.isRunning()):
+                    self.send_after_start = True
+                    self.status.setText("○ 모델을 불러오는 중… 끝나면 바로 보냅니다")
+                    self.connect_engine()
+            else:
+                self.status.setText("○ 모델이 없습니다")
+                self.navigate("models")
             return
         if not self.model:
-            QMessageBox.warning(self, "로컬 AI", "설치된 모델을 선택하세요.")
+            self.navigate("models")
             return
         if not self.chat_id:
             self.new_chat()
