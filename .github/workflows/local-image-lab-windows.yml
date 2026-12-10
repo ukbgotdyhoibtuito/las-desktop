@@ -9,6 +9,11 @@ on:
       - "scripts/prepare-sd.ps1"
       - ".github/workflows/local-image-lab-windows.yml"
 
+# Keep only one packaging run active for this branch.
+concurrency:
+  group: local-image-lab-package-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,6 +23,19 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up 7-Zip (ZIP64 support for multi-GB model packages)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            choco install 7zip.install --no-progress -y
+          }
+          $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $sevenZip) {
+            $candidate = Join-Path $env:ProgramFiles "7-Zip/7z.exe"
+            if (Test-Path $candidate) { $candidate }
+            else { throw "7-Zip was not installed." }
+          }
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,13 +58,22 @@ jobs:
         working-directory: local-image-lab
         run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local Image Lab" app.py
 
-      - name: Bundle SDXL model and engine
+      - name: Bundle engine, validate CLI and add SDXL
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $package = "local-image-lab/dist/Local Image Lab"
           ./scripts/prepare-sd.ps1 -DestinationRoot "$package/runtime/sd"
+
+          $engine = Get-ChildItem "$package/runtime/sd" -Filter "sd-cli.exe" -Recurse | Select-Object -First 1
+          if (-not $engine) { throw "sd-cli.exe was not included in the runtime." }
+          $help = (& $engine.FullName --help 2>&1 | Out-String)
+          foreach ($option in @("--diffusion-model", "--vae", "--llm", "--flow-shift", "--offload-to-cpu", "--cfg-scale", "--sampling-method", "--steps")) {
+            if ($help -notmatch [regex]::Escape($option)) { throw "Bundled engine does not expose required option: $option" }
+          }
+
           New-Item -ItemType Directory -Force "$package/data/models" | Out-Null
+          New-Item -ItemType Directory -Force "$package/data/models/qwen" | Out-Null
           New-Item -ItemType Directory -Force "$package/data/library" | Out-Null
           $model = "$package/data/models/sd_xl_base_1.0.safetensors"
           $modelUrl = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
@@ -55,19 +82,37 @@ jobs:
           Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/LICENSE.md" -OutFile "$package/data/models/SDXL-LICENSE.md"
           Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/README.md" -OutFile "$package/data/models/SDXL-MODEL-CARD.md"
           Copy-Item "local-image-lab/README.md" "$package/README.md"
-          Compress-Archive -Path "$package/*" -DestinationPath "Local-Image-Lab-App-SDXL.zip" -CompressionLevel Optimal
+
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = Join-Path $env:ProgramFiles "7-Zip/7z.exe" }
+          & $sevenZip a -tzip -mx=1 -bd -y "Local-Image-Lab-App-SDXL.zip" "$package/*"
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to package the app and SDXL model." }
+          if ((Get-Item "Local-Image-Lab-App-SDXL.zip").Length -lt 6000000000) { throw "App/SDXL ZIP is unexpectedly small." }
 
       - uses: actions/upload-artifact@v4
         with:
           name: Local-Image-Lab-App-SDXL
           path: Local-Image-Lab-App-SDXL.zip
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
   qwen-diffusion-model:
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
-      - name: Download Qwen-Image-2512 Q3_K_M diffusion weights
+      - name: Set up 7-Zip (ZIP64 support for multi-GB model packages)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            choco install 7zip.install --no-progress -y
+          }
+          $candidate = Join-Path $env:ProgramFiles "7-Zip/7z.exe"
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue) -and -not (Test-Path $candidate)) {
+            throw "7-Zip was not installed."
+          }
+
+      - name: Download and package Qwen-Image-2512 diffusion weights
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -78,19 +123,37 @@ jobs:
           if ((Get-Item $file).Length -lt 8500000000) { throw "Qwen diffusion weights download incomplete." }
           Invoke-WebRequest -Uri "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/README.md" -OutFile "qwen-package/data/models/QWEN-IMAGE-2512-MODEL-CARD.md"
           Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "qwen-package/data/models/QWEN-APACHE-2.0-LICENSE.txt"
-          Compress-Archive -Path "qwen-package/*" -DestinationPath "Local-Image-Lab-Qwen-Diffusion.zip" -CompressionLevel Optimal
+
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = Join-Path $env:ProgramFiles "7-Zip/7z.exe" }
+          & $sevenZip a -tzip -mx=1 -bd -y "Local-Image-Lab-Qwen-Diffusion.zip" "qwen-package/*"
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to package Qwen diffusion weights." }
+          if ((Get-Item "Local-Image-Lab-Qwen-Diffusion.zip").Length -lt 8000000000) { throw "Qwen diffusion ZIP is unexpectedly small." }
 
       - uses: actions/upload-artifact@v4
         with:
           name: Local-Image-Lab-Qwen-Diffusion
           path: Local-Image-Lab-Qwen-Diffusion.zip
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
   qwen-components:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - name: Download Qwen text encoder and VAE
+      - name: Set up 7-Zip (ZIP64 support for multi-GB model packages)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            choco install 7zip.install --no-progress -y
+          }
+          $candidate = Join-Path $env:ProgramFiles "7-Zip/7z.exe"
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue) -and -not (Test-Path $candidate)) {
+            throw "7-Zip was not installed."
+          }
+
+      - name: Download and package Qwen text encoder and VAE
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -104,11 +167,18 @@ jobs:
           $vaeUrl = "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors?download=true"
           Invoke-WebRequest -Uri $vaeUrl -OutFile $vae
           if ((Get-Item $vae).Length -lt 200000000) { throw "Qwen VAE download incomplete." }
-          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "qwen-components/data/models/qwen/QWEN-COMPONENTS-APACHE-2.0-LICENSE.txt"
-          Compress-Archive -Path "qwen-components/*" -DestinationPath "Local-Image-Lab-Qwen-Components.zip" -CompressionLevel Optimal
+          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "$folder/QWEN-COMPONENTS-APACHE-2.0-LICENSE.txt"
+
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = Join-Path $env:ProgramFiles "7-Zip/7z.exe" }
+          & $sevenZip a -tzip -mx=1 -bd -y "Local-Image-Lab-Qwen-Components.zip" "qwen-components/*"
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to package Qwen components." }
+          if ((Get-Item "Local-Image-Lab-Qwen-Components.zip").Length -lt 4000000000) { throw "Qwen components ZIP is unexpectedly small." }
 
       - uses: actions/upload-artifact@v4
         with:
           name: Local-Image-Lab-Qwen-Components
           path: Local-Image-Lab-Qwen-Components.zip
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
