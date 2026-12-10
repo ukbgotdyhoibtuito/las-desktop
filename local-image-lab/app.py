@@ -116,6 +116,81 @@ def recommended_qwen_settings(hardware):
     return {"width": 512, "height": 512, "steps": 8, "tier": "Qwen 실행 비권장"}
 
 
+
+class ModelDownloadWorker(QThread):
+    progress = Signal(str, int)
+    finished_download = Signal(bool, str)
+
+    SPECS = {
+        "sdxl": [
+            ("sd_xl_base_1.0.safetensors",
+             "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true",
+             6_000_000_000),
+        ],
+        "qwen": [
+            ("qwen-image-2512-Q3_K_M.gguf",
+             "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q3_K_M.gguf?download=true",
+             8_500_000_000),
+            ("qwen/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+             "https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf?download=true",
+             4_000_000_000),
+            ("qwen/qwen_image_vae.safetensors",
+             "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors?download=true",
+             200_000_000),
+        ],
+    }
+
+    def __init__(self, model_key):
+        super().__init__()
+        self.model_key = model_key
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        self.cancel_event.set()
+
+    def run(self):
+        import urllib.request
+        try:
+            for relative, url, minimum in self.SPECS[self.model_key]:
+                if self.cancel_event.is_set():
+                    self.finished_download.emit(False, "다운로드가 취소되었습니다.")
+                    return
+                target = MODELS / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_file() and target.stat().st_size >= minimum:
+                    continue
+                partial = target.with_name(target.name + ".part")
+                offset = partial.stat().st_size if partial.exists() else 0
+                headers = {"User-Agent": "Local-Image-Lab/1.0"}
+                if offset:
+                    headers["Range"] = "bytes=" + str(offset) + "-"
+                request = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    if offset and response.status != 206:
+                        offset = 0
+                        partial.unlink(missing_ok=True)
+                    length = int(response.headers.get("Content-Length", "0") or 0)
+                    total = max(minimum, offset + length)
+                    received = offset
+                    with open(partial, "ab" if offset else "wb") as stream:
+                        while True:
+                            if self.cancel_event.is_set():
+                                self.finished_download.emit(False, "다운로드가 취소되었습니다. 다음 시도에서 이어받기를 시도합니다.")
+                                return
+                            chunk = response.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            stream.write(chunk)
+                            received += len(chunk)
+                            self.progress.emit(target.name + " 다운로드 중…", min(100, int(received * 100 / total)))
+                if partial.stat().st_size < minimum:
+                    raise RuntimeError(target.name + " 다운로드가 불완전합니다.")
+                partial.replace(target)
+            self.finished_download.emit(True, "모델 다운로드 완료")
+        except Exception as exc:
+            self.finished_download.emit(False, "모델 다운로드 실패: " + str(exc))
+
+
 class GenerateWorker(QThread):
     progress = Signal(str)
     finished_image = Signal(bool, str)
@@ -203,6 +278,8 @@ class MainWindow(QMainWindow):
         self.resize(1240, 820)
         self.setMinimumSize(900, 620)
         self.worker = None
+        self.download_worker = None
+        self.model_key = None
         self.source_image = None
         self.current_image = None
         self.model_path = None
@@ -392,19 +469,28 @@ class MainWindow(QMainWindow):
     def refresh_models(self):
         self.model_combo.blockSignals(True)
         self.model_combo.clear()
-        models = sorted([p for p in MODELS.iterdir() if p.is_file() and p.suffix.lower() in {".safetensors", ".ckpt", ".gguf"}])
-        for path in models: self.model_combo.addItem(path.name, str(path))
-        # Prefer the bundled default model so first-time users can generate immediately.
-        preferred = self.model_combo.findText("sd_xl_base_1.0.safetensors")
-        if preferred >= 0:
-            self.model_combo.setCurrentIndex(preferred)
+        sdxl = MODELS / "sd_xl_base_1.0.safetensors"
+        qwen = MODELS / "qwen-image-2512-Q3_K_M.gguf"
+        self.model_combo.addItem("SDXL Base 1.0" + ("" if sdxl.is_file() else " · 첫 생성 시 다운로드"), "sdxl")
+        self.model_combo.addItem("Qwen-Image-2512" + ("" if qwen.is_file() else " · 첫 생성 시 다운로드"), "qwen")
+        for path in sorted(MODELS.iterdir()):
+            if path.is_file() and path.suffix.lower() in {".safetensors", ".ckpt", ".gguf"} and path.name not in {sdxl.name, qwen.name}:
+                self.model_combo.addItem(path.name, str(path))
+        self.model_combo.setCurrentIndex(0)
         self.model_combo.blockSignals(False)
         self.model_changed()
+
     def model_changed(self):
         value = self.model_combo.currentData()
-        self.model_path = Path(value) if value else None
+        self.model_key = value if value in {"sdxl", "qwen"} else None
+        if value == "sdxl":
+            self.model_path = MODELS / "sd_xl_base_1.0.safetensors"
+        elif value == "qwen":
+            self.model_path = MODELS / "qwen-image-2512-Q3_K_M.gguf"
+        else:
+            self.model_path = Path(value) if value else None
         if hasattr(self, "cfg"):
-            self.cfg.setValue(2.5 if self.model_path and "qwen-image-2512" in self.model_path.name.lower() else 6.0)
+            self.cfg.setValue(2.5 if self.model_key == "qwen" or (self.model_path and "qwen-image-2512" in self.model_path.name.lower()) else 6.0)
         if hasattr(self, "hardware_label"):
             self.apply_auto_settings()
     def choose_source(self):
@@ -429,7 +515,7 @@ class MainWindow(QMainWindow):
     def generate(self):
         if self.worker and self.worker.isRunning(): return
         if not self.model_path:
-            QMessageBox.information(self, "모델 필요", "먼저 모델 파일을 추가하세요.")
+            QMessageBox.information(self, "모델 필요", "사용할 모델을 선택하세요.")
             return
         prompt = self.prompt.toPlainText().strip()
         if not prompt:
@@ -456,6 +542,70 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.Cancel)
             if answer != QMessageBox.StandardButton.Yes:
                 return
+        if self.model_key and not self._model_files_ready():
+            self._start_model_download()
+            return
+        self._start_generation()
+
+    def _model_files_ready(self):
+        if self.model_key == "sdxl":
+            return (MODELS / "sd_xl_base_1.0.safetensors").is_file()
+        if self.model_key == "qwen":
+            return all(p.is_file() for p in (
+                MODELS / "qwen-image-2512-Q3_K_M.gguf",
+                MODELS / "qwen" / "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+                MODELS / "qwen" / "qwen_image_vae.safetensors"))
+        return bool(self.model_path and self.model_path.is_file())
+
+    def _start_model_download(self):
+        name = "Qwen-Image-2512" if self.model_key == "qwen" else "SDXL Base 1.0"
+        size = "약 14GB" if self.model_key == "qwen" else "약 7GB"
+        answer = QMessageBox.warning(self, "첫 모델 다운로드",
+            f"{name} 모델이 없습니다. 첫 다운로드 용량은 {size}입니다. 인터넷 연결과 충분한 저장 공간이 필요합니다. 계속할까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Yes)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.generate_btn.setEnabled(False)
+        self.cancel_btn.show()
+        self.progress.show()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.log.setText(name + " 모델 다운로드 준비 중…")
+        self.download_worker = ModelDownloadWorker(self.model_key)
+        self.download_worker.progress.connect(self.on_download_progress)
+        self.download_worker.finished_download.connect(self.on_download_finished)
+        self.download_worker.start()
+
+    def on_download_progress(self, message, percent):
+        self.log.setText(message)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(percent)
+
+    def on_download_finished(self, ok, message):
+        self.cancel_btn.hide()
+        self.progress.hide()
+        self.generate_btn.setEnabled(True)
+        self.download_worker = None
+        if not ok:
+            self.log.setText(message)
+            if "취소" not in message:
+                QMessageBox.warning(self, "모델 다운로드", message)
+            return
+        selected_key = self.model_key
+        self.refresh_models()
+        index = self.model_combo.findData(selected_key)
+        if index >= 0:
+            self.model_combo.setCurrentIndex(index)
+        self.log.setText("모델 다운로드 완료. 생성을 시작합니다…")
+        self._start_generation()
+
+    def _start_generation(self):
+        if self.model_key == "sdxl":
+            self.model_path = MODELS / "sd_xl_base_1.0.safetensors"
+        elif self.model_key == "qwen":
+            self.model_path = MODELS / "qwen-image-2512-Q3_K_M.gguf"
+        prompt = self.prompt.toPlainText().strip()
         self.worker = GenerateWorker(self.model_path, prompt, self.negative.text(),
             int(self.width_box.currentText()), int(self.height_box.currentText()),
             self.steps.value(), self.cfg.value(), self.seed.value(), self.source_image, self.strength.value())
@@ -485,7 +635,10 @@ class MainWindow(QMainWindow):
             if "취소" not in result:
                 QMessageBox.warning(self, "이미지 생성", result)
     def cancel_generation(self):
-        if self.worker and self.worker.isRunning():
+        if self.download_worker and self.download_worker.isRunning():
+            self.download_worker.cancel()
+            self.log.setText("모델 다운로드 취소 요청 중…")
+        elif self.worker and self.worker.isRunning():
             self.worker.cancel()
             self.log.setText("생성 취소 요청 중…")
     def show_image(self, path: Path):
@@ -518,6 +671,13 @@ class MainWindow(QMainWindow):
             import shutil
             shutil.copy2(self.current_image, path)
     def closeEvent(self, event):
+        if self.download_worker and self.download_worker.isRunning():
+            self.download_worker.cancel()
+            self.download_worker.wait(2500)
+            if self.download_worker.isRunning():
+                QMessageBox.warning(self, "다운로드 종료 대기", "모델 다운로드가 종료될 때까지 기다려 주세요.")
+                event.ignore()
+                return
         if self.worker and self.worker.isRunning():
             self.worker.cancel()
             self.worker.wait(2500)
