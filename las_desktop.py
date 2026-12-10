@@ -34,14 +34,14 @@ from vision_runtime import ScreenCaptureOverlay, import_image
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
 PALETTES = {
     "dark": dict(
-        bg="#121316", side="#1a1c21", surface="#1a1c21", surface2="#22252b", hover="#2a2e35",
-        border="#2b2f37", text="#e8eaee", muted="#9399a4", accent="#6b8cff", accentHover="#839eff",
+        bg="#111318", side="#191c22", surface="#191c22", surface2="#21252d", hover="#292e38",
+        border="#2b303a", text="#e6e9ef", muted="#9099a8", accent="#6b8cff", accentHover="#839eff",
         accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#6b8cff",
         ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
     "light": dict(
-        bg="#f6f6f4", side="#ffffff", surface="#ffffff", surface2="#f1f1ee", hover="#ebebe7",
-        border="#e3e3df", text="#1c1c1a", muted="#74746f", accent="#2f5bea", accentHover="#2549cb",
+        bg="#f4f6f9", side="#ffffff", surface="#ffffff", surface2="#edf0f5", hover="#e5e9f0",
+        border="#dde2ea", text="#1b1e24", muted="#6b7280", accent="#2f5bea", accentHover="#2549cb",
         accentDis="#a9b9f2", accentSoft="rgba(47,91,234,0.12)", onAccent="#ffffff", userbg="#2f5bea",
         ok="#1f8a4c", warn="#b7791f", danger="#c0392b", dangerSoft="rgba(192,57,43,0.10)",
     ),
@@ -194,7 +194,7 @@ class StatusPill(QLabel):
         if plain[:1] in ("●", "○"):
             ok = plain[0] == "●"
             bad = "실패" in plain or "오류" in plain
-            color = "#4cc17f" if ok else ("#ef6b5b" if bad else "#9a9a94")
+            color = "#4cc17f" if ok else ("#ef6b5b" if bad else "#9099a8")
             dot = f'<span style="color:{color}">●</span>&nbsp;&nbsp;'
             plain = plain[1:].strip()
         super().setText(dot + html.escape(plain))
@@ -2056,7 +2056,7 @@ class MainWindow(QMainWindow):
             card = (title, target)
             cards[event["id"]] = card
         states = {
-            "running": ("진행 중", "#9a9a94"), "waiting": ("승인 대기", "#e0a33c"),
+            "running": ("진행 중", "#9099a8"), "waiting": ("승인 대기", "#e0a33c"),
             "done": ("완료", "#4cc17f"), "error": ("오류", "#ef6b5b"), "denied": ("거절됨", "#ef6b5b"),
         }
         text, color = states.get(event.get("state", "running"), states["running"])
