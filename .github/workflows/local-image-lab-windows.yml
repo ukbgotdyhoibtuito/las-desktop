@@ -1,0 +1,61 @@
+name: Local Image Lab Windows package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "local-image-lab/**"
+      - "scripts/prepare-sd.ps1"
+      - ".github/workflows/local-image-lab-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: local-image-lab/requirements.txt
+
+      - name: Install dependencies
+        working-directory: local-image-lab
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Validate Python source
+        working-directory: local-image-lab
+        run: python -m py_compile app.py
+
+      - name: Build portable app
+        working-directory: local-image-lab
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name "Local Image Lab" app.py
+
+      - name: Bundle independent image engine
+        shell: pwsh
+        run: |
+          ./scripts/prepare-sd.ps1 -DestinationRoot "local-image-lab/dist/Local Image Lab/runtime/sd"
+          New-Item -ItemType Directory -Force "local-image-lab/dist/Local Image Lab/data/models" | Out-Null
+          New-Item -ItemType Directory -Force "local-image-lab/dist/Local Image Lab/data/library" | Out-Null
+          Copy-Item "local-image-lab/README.md" "local-image-lab/dist/Local Image Lab/README.md"
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "local-image-lab/dist/Local Image Lab/*" -DestinationPath "Local-Image-Lab-Windows-x64.zip" -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-Image-Lab-Windows-x64
+          path: Local-Image-Lab-Windows-x64.zip
+          retention-days: 14
