@@ -37,7 +37,7 @@ PALETTES = {
     "dark": dict(
         bg="#111318", side="#191c22", surface="#191c22", surface2="#21252d", hover="#292e38",
         border="#2b303a", text="#e6e9ef", muted="#9099a8", accent="#6b8cff", accentHover="#839eff",
-        accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#6b8cff",
+        accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#4d6fe6",
         ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
     "light": dict(
@@ -99,6 +99,8 @@ QPushButton#Send{background:@accent;border:0;border-radius:10px;color:@onAccent;
 QPushButton#Send:hover{background:@accentHover;}
 QPushButton#Ghost{background:@tn;border:0;color:@text;padding:7px 14px;border-radius:12px;font-weight:500;}
 QPushButton#Ghost:hover{background:@tn2;}
+QPushButton#Quiet{background:transparent;border:0;color:@muted;padding:7px 12px;border-radius:12px;font-weight:500;}
+QPushButton#Quiet:hover{background:@tn;color:@text;}
 QPushButton#Chip{background:@tn;border:0;border-radius:15px;padding:6px 14px;color:@muted;}
 QPushButton#Chip:hover{background:@tn2;color:@text;}
 QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
@@ -550,7 +552,7 @@ class MainWindow(QMainWindow):
         self.chat_title.setObjectName("PageTitle")
         header.addWidget(self.chat_title, 1)
         delete = QPushButton("채팅 삭제")
-        delete.setObjectName("Ghost")
+        delete.setObjectName("Quiet")
         delete.setCursor(Qt.CursorShape.PointingHandCursor)
         delete.clicked.connect(self.delete_chat)
         header.addWidget(delete)
@@ -616,12 +618,12 @@ class MainWindow(QMainWindow):
         tools = QHBoxLayout()
         tools.setSpacing(2)
         self.attach_button = QPushButton("＋ 이미지")
-        self.attach_button.setObjectName("Ghost")
+        self.attach_button.setObjectName("Quiet")
         self.attach_button.setToolTip("이미지 파일 첨부")
         self.attach_button.clicked.connect(self.attach_image)
         tools.addWidget(self.attach_button)
         self.capture_button = QPushButton("화면 영역 캡처")
-        self.capture_button.setObjectName("Ghost")
+        self.capture_button.setObjectName("Quiet")
         self.capture_button.clicked.connect(self.capture_screen)
         tools.addWidget(self.capture_button)
         self.attachment_info = QLabel("")
@@ -1152,8 +1154,10 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.setTextVisible(False)
         grid_box.addWidget(self.progress)
-        self.progress_text = QLabel("다운로드는 선택한 모델에 대해서만 시작됩니다.")
+        self.progress_text = QLabel("")
         self.progress_text.setObjectName("Muted")
+        self.progress_text.setVisible(False)
+        self.progress.setVisible(False)
         grid_box.addWidget(self.progress_text)
         self.card_grid = QGridLayout()
         self.card_grid.setSpacing(12)
@@ -1498,7 +1502,7 @@ class MainWindow(QMainWindow):
                 return
         self.pending_quant = entry["quant"]
         self.current_repo = entry["repo"]
-        self.progress_text.setText(f"{entry['name']} 파일 정보를 확인하고 있어요…")
+        self.show_progress_text(f"{entry['name']} 파일 정보를 확인하고 있어요…")
         self.fetch_model_catalog()
 
     def search_models(self) -> None:
@@ -1514,14 +1518,14 @@ class MainWindow(QMainWindow):
         if self.search_worker and self.search_worker.isRunning():
             return
         self.find_models_button.setEnabled(False)
-        self.progress_text.setText("Hugging Face에서 모델을 검색하고 있어요…")
+        self.show_progress_text("Hugging Face에서 모델을 검색하고 있어요…")
         self.search_worker = HuggingFaceSearchWorker(text)
         self.search_worker.completed.connect(self.search_done)
         self.search_worker.start()
 
     def search_done(self, ok: bool, message: str, results: list) -> None:
         self.find_models_button.setEnabled(True)
-        self.progress_text.setText(message)
+        self.show_progress_text(message)
         self.search_results.clear()
         if not ok:
             self.search_results.hide()
@@ -1544,7 +1548,7 @@ class MainWindow(QMainWindow):
         if self.catalog_worker and self.catalog_worker.isRunning():
             return
         self.find_models_button.setEnabled(False)
-        self.progress_text.setText("Hugging Face 모델 목록을 확인하고 있습니다…")
+        self.show_progress_text("Hugging Face 모델 목록을 확인하고 있습니다…")
         self.catalog_worker = HuggingFaceCatalogWorker(repo)
         self.catalog_worker.completed.connect(self.catalog_loaded)
         self.catalog_worker.start()
@@ -1575,7 +1579,7 @@ class MainWindow(QMainWindow):
                         best_index = self.remote_files.count() - 1
             if best_index >= 0:
                 self.remote_files.setCurrentIndex(best_index)
-        self.progress_text.setText(message + (" 이 PC에 맞는 파일을 미리 골라 뒀어요." if best_index >= 0 else ""))
+        self.show_progress_text(message + (" 이 PC에 맞는 파일을 미리 골라 뒀어요." if best_index >= 0 else ""))
         quant, self.pending_quant = self.pending_quant, None
         if ok and quant:
             for index in range(self.remote_files.count()):
@@ -1597,30 +1601,38 @@ class MainWindow(QMainWindow):
         if self.download_worker and self.download_worker.isRunning():
             return
         self.download_button.setEnabled(False)
+        self.progress.setVisible(True)
         self.progress.setValue(0)
-        self.progress_text.setText("다운로드를 준비하고 있습니다…")
+        self.show_progress_text("다운로드를 준비하고 있습니다…")
         self.download_worker = ModelDownloadWorker(repo, filename)
         self.download_worker.progress.connect(self.download_progress)
         self.download_worker.completed.connect(self.download_finished)
         self.download_worker.start()
 
+    def show_progress_text(self, text: str) -> None:
+        """진행 안내는 할 말이 있을 때만 보인다 (평소엔 숨김)."""
+        self.progress_text.setText(text)
+        self.progress_text.setVisible(bool(text))
+
     def download_progress(self, percent: int, message: str) -> None:
+        self.progress.setVisible(True)
         if percent < 0:
             self.progress.setRange(0, 0)
         else:
             self.progress.setRange(0, 100)
             self.progress.setValue(percent)
-        self.progress_text.setText(message)
+        self.show_progress_text(message)
 
     def download_finished(self, ok: bool, message: str, path: str) -> None:
         self.download_button.setEnabled(True)
+        QTimer.singleShot(1500, lambda: self.progress.setVisible(False))
         self.progress.setRange(0, 100)
         if ok:
             self.progress.setValue(100)
-            self.progress_text.setText(message)
+            self.show_progress_text(message)
             self.refresh_models()
         else:
-            self.progress_text.setText(message)
+            self.show_progress_text(message)
             QMessageBox.warning(self, "모델 다운로드", message)
 
     def use_model(self) -> None:
