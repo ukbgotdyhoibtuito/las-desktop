@@ -1,0 +1,414 @@
+from __future__ import annotations
+import os, sys, time, secrets, subprocess, threading
+from pathlib import Path
+from PySide6.QtCore import Qt, QThread, Signal, QSize
+from PySide6.QtGui import QPixmap, QAction
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
+    QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QSlider, QListWidget,
+    QListWidgetItem, QFileDialog, QMessageBox, QVBoxLayout, QHBoxLayout,
+    QGridLayout, QSplitter, QScrollArea, QProgressBar, QDialog, QFormLayout
+)
+
+FROZEN = getattr(sys, "frozen", False)
+ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
+DATA = ROOT / "data"
+MODELS = DATA / "models"
+OUTPUTS = DATA / "library"
+RUNTIME = ROOT / "runtime" / "sd"
+for folder in (MODELS, OUTPUTS):
+    folder.mkdir(parents=True, exist_ok=True)
+
+BG = "#111318"
+SIDE = "#191c22"
+PANEL = "#191c22"
+PANEL2 = "#21252d"
+BORDER = "#2b303a"
+TEXT = "#e6e9ef"
+MUTED = "#9099a8"
+ACCENT = "#6b8cff"
+
+def engine_path():
+    for backend in ("vulkan", "cpu"):
+        folder = RUNTIME / backend
+        if folder.exists():
+            for exe in folder.rglob("sd-cli.exe"):
+                return exe
+            for exe in folder.rglob("sd.exe"):
+                return exe
+    return None
+
+class GenerateWorker(QThread):
+    progress = Signal(str)
+    finished_image = Signal(bool, str)
+    def __init__(self, model: Path, prompt: str, negative: str, width: int, height: int,
+                 steps: int, cfg: float, seed: int, source: Path | None = None, strength: float = .65):
+        super().__init__()
+        self.model, self.prompt, self.negative = model, prompt, negative
+        self.width, self.height, self.steps, self.cfg, self.seed = width, height, steps, cfg, seed
+        self.source, self.strength = source, strength
+        self.cancel_event = threading.Event()
+        self.process = None
+    def cancel(self):
+        self.cancel_event.set()
+        if self.process and self.process.poll() is None:
+            try: self.process.terminate()
+            except OSError: pass
+    def run(self):
+        exe = engine_path()
+        if not exe:
+            self.finished_image.emit(False, "이미지 생성 엔진을 찾을 수 없습니다. 설치 패키지를 다시 확인하세요.")
+            return
+        if not self.model.is_file():
+            self.finished_image.emit(False, "모델 파일을 선택하세요.")
+            return
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        out = OUTPUTS / f"image-{stamp}-{secrets.randbelow(99999):05d}.png"
+        args = [str(exe), "-m", str(self.model), "-p", self.prompt, "-o", str(out),
+                "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
+                "--cfg-scale", str(self.cfg), "--seed", str(self.seed if self.seed >= 0 else -1)]
+        if self.negative.strip(): args += ["-n", self.negative.strip()]
+        if self.source:
+            args += ["-i", str(self.source), "--strength", str(self.strength)]
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        try:
+            self.process = subprocess.Popen(args, cwd=str(exe.parent), env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            assert self.process.stdout is not None
+            tail = []
+            for line in self.process.stdout:
+                if self.cancel_event.is_set():
+                    self.cancel()
+                    self.finished_image.emit(False, "생성이 취소되었습니다.")
+                    return
+                line = line.strip()
+                if line:
+                    tail.append(line)
+                    del tail[:-12]
+                    self.progress.emit(line[-180:])
+            code = self.process.wait()
+            if code == 0 and out.exists() and out.stat().st_size:
+                self.finished_image.emit(True, str(out))
+            else:
+                self.finished_image.emit(False, "생성 실패: " + (tail[-1] if tail else f"종료 코드 {code}"))
+        except Exception as exc:
+            self.finished_image.emit(False, str(exc))
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Local Image Lab")
+        self.resize(1240, 820)
+        self.setMinimumSize(900, 620)
+        self.worker = None
+        self.source_image = None
+        self.current_image = None
+        self.model_path = None
+        self.build_ui()
+        self.refresh_models()
+        self.refresh_library()
+    def build_ui(self):
+        root = QWidget()
+        root.setObjectName("Root")
+        self.setCentralWidget(root)
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
+        sidebar = QFrame()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(226)
+        sl = QVBoxLayout(sidebar)
+        sl.setContentsMargins(18, 20, 18, 18)
+        brand = QLabel("Local Image Lab")
+        brand.setObjectName("Brand")
+        sl.addWidget(brand)
+        sub = QLabel("by Local AI Studio")
+        sub.setObjectName("Muted")
+        sl.addWidget(sub)
+        sl.addSpacing(26)
+        sl.addWidget(QLabel("작업"))
+        self.new_btn = QPushButton("＋  새 이미지 생성")
+        self.new_btn.clicked.connect(self.reset_editor)
+        sl.addWidget(self.new_btn)
+        self.edit_btn = QPushButton("▧  이미지 수정")
+        self.edit_btn.clicked.connect(self.choose_source)
+        sl.addWidget(self.edit_btn)
+        sl.addSpacing(20)
+        sl.addWidget(QLabel("라이브러리"))
+        self.library = QListWidget()
+        self.library.itemClicked.connect(self.select_library_image)
+        sl.addWidget(self.library, 1)
+        sl.addWidget(QLabel("모델"))
+        self.model_combo = QComboBox()
+        self.model_combo.currentIndexChanged.connect(self.model_changed)
+        sl.addWidget(self.model_combo)
+        model_row = QHBoxLayout()
+        add_model = QPushButton("모델 파일 추가")
+        add_model.clicked.connect(self.add_model)
+        refresh = QPushButton("↻")
+        refresh.setFixedWidth(38)
+        refresh.clicked.connect(self.refresh_models)
+        model_row.addWidget(add_model, 1)
+        model_row.addWidget(refresh)
+        sl.addLayout(model_row)
+        layout.addWidget(sidebar)
+        main = QVBoxLayout()
+        main.setSpacing(12)
+        header = QHBoxLayout()
+        title = QLabel("이미지 스튜디오")
+        title.setObjectName("Title")
+        header.addWidget(title)
+        header.addStretch(1)
+        self.status = QLabel("로컬 이미지 생성")
+        self.status.setObjectName("Muted")
+        header.addWidget(self.status)
+        main.addLayout(header)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        preview_card = QFrame()
+        preview_card.setObjectName("Card")
+        pv = QVBoxLayout(preview_card)
+        pv.setContentsMargins(16, 16, 16, 16)
+        self.preview = QLabel("생성된 이미지가 여기에 표시됩니다")
+        self.preview.setObjectName("Preview")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumSize(360, 360)
+        self.preview.setWordWrap(True)
+        pv.addWidget(self.preview, 1)
+        actions = QHBoxLayout()
+        self.edit_current = QPushButton("선택 이미지 수정")
+        self.edit_current.clicked.connect(self.use_current_as_source)
+        self.save_copy = QPushButton("다른 이름으로 저장")
+        self.save_copy.clicked.connect(self.save_current_as)
+        actions.addWidget(self.edit_current)
+        actions.addWidget(self.save_copy)
+        pv.addLayout(actions)
+        splitter.addWidget(preview_card)
+        controls = QFrame()
+        controls.setObjectName("Card")
+        cv = QVBoxLayout(controls)
+        cv.setContentsMargins(18, 18, 18, 18)
+        cv.addWidget(QLabel("프롬프트"))
+        self.prompt = QTextEdit()
+        self.prompt.setPlaceholderText("만들고 싶은 이미지를 자세히 설명하세요…")
+        self.prompt.setMinimumHeight(130)
+        cv.addWidget(self.prompt)
+        cv.addWidget(QLabel("네거티브 프롬프트"))
+        self.negative = QLineEdit()
+        self.negative.setPlaceholderText("원하지 않는 요소 (선택)")
+        cv.addWidget(self.negative)
+        self.source_label = QLabel("시작 이미지: 없음")
+        self.source_label.setObjectName("Muted")
+        cv.addWidget(self.source_label)
+        source_row = QHBoxLayout()
+        choose = QPushButton("시작 이미지 선택")
+        choose.clicked.connect(self.choose_source)
+        clear = QPushButton("해제")
+        clear.clicked.connect(self.clear_source)
+        source_row.addWidget(choose)
+        source_row.addWidget(clear)
+        cv.addLayout(source_row)
+        form = QGridLayout()
+        self.width_box = QComboBox()
+        self.width_box.addItems(["512", "768", "1024"])
+        self.width_box.setCurrentText("1024")
+        self.height_box = QComboBox()
+        self.height_box.addItems(["512", "768", "1024"])
+        self.height_box.setCurrentText("1024")
+        self.steps = QSpinBox()
+        self.steps.setRange(1, 60)
+        self.steps.setValue(25)
+        self.cfg = QDoubleSpinBox()
+        self.cfg.setRange(0, 20)
+        self.cfg.setSingleStep(.5)
+        self.cfg.setValue(6)
+        self.seed = QSpinBox()
+        self.seed.setRange(-1, 2147483647)
+        self.seed.setValue(-1)
+        self.strength = QDoubleSpinBox()
+        self.strength.setRange(.05, 1)
+        self.strength.setSingleStep(.05)
+        self.strength.setValue(.65)
+        fields = [("너비", self.width_box), ("높이", self.height_box), ("스텝", self.steps),
+                  ("CFG", self.cfg), ("시드 (-1=랜덤)", self.seed), ("수정 강도", self.strength)]
+        for i, (label, widget) in enumerate(fields):
+            form.addWidget(QLabel(label), i // 2 * 2, i % 2)
+            form.addWidget(widget, i // 2 * 2 + 1, i % 2)
+        cv.addLayout(form)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        cv.addWidget(self.progress)
+        self.log = QLabel("모델을 선택하고 프롬프트를 입력하세요.")
+        self.log.setObjectName("Muted")
+        self.log.setWordWrap(True)
+        cv.addWidget(self.log)
+        self.generate_btn = QPushButton("이미지 생성")
+        self.generate_btn.setObjectName("Primary")
+        self.generate_btn.clicked.connect(self.generate)
+        cv.addWidget(self.generate_btn)
+        self.cancel_btn = QPushButton("생성 취소")
+        self.cancel_btn.clicked.connect(self.cancel_generation)
+        self.cancel_btn.hide()
+        cv.addWidget(self.cancel_btn)
+        cv.addStretch(1)
+        splitter.addWidget(controls)
+        splitter.setSizes([620, 420])
+        main.addWidget(splitter, 1)
+        layout.addLayout(main, 1)
+    def add_model(self):
+        path, _ = QFileDialog.getOpenFileName(self, "모델 파일 선택", str(MODELS), "모델 (*.safetensors *.ckpt *.gguf)")
+        if path:
+            src = Path(path)
+            dest = MODELS / src.name
+            try:
+                if src.resolve() != dest.resolve():
+                    import shutil
+                    shutil.copy2(src, dest)
+                self.refresh_models()
+                self.model_combo.setCurrentText(dest.name)
+            except OSError as exc:
+                QMessageBox.warning(self, "모델 추가 실패", str(exc))
+    def refresh_models(self):
+        self.model_combo.blockSignals(True)
+        self.model_combo.clear()
+        models = sorted([p for p in MODELS.iterdir() if p.is_file() and p.suffix.lower() in {".safetensors", ".ckpt", ".gguf"}])
+        for path in models: self.model_combo.addItem(path.name, str(path))
+        self.model_combo.blockSignals(False)
+        self.model_changed()
+    def model_changed(self):
+        value = self.model_combo.currentData()
+        self.model_path = Path(value) if value else None
+    def choose_source(self):
+        path, _ = QFileDialog.getOpenFileName(self, "수정할 이미지 선택", str(OUTPUTS), "이미지 (*.png *.jpg *.jpeg *.webp)")
+        if path:
+            self.source_image = Path(path)
+            self.source_label.setText("시작 이미지: " + self.source_image.name)
+            self.status.setText("이미지 수정 모드")
+    def clear_source(self):
+        self.source_image = None
+        self.source_label.setText("시작 이미지: 없음")
+    def use_current_as_source(self):
+        if self.current_image and self.current_image.exists():
+            self.source_image = self.current_image
+            self.source_label.setText("시작 이미지: " + self.source_image.name)
+            self.status.setText("선택한 이미지를 수정할 준비가 됐습니다.")
+    def reset_editor(self):
+        self.clear_source()
+        self.prompt.clear()
+        self.negative.clear()
+        self.status.setText("새 이미지 생성")
+    def generate(self):
+        if self.worker and self.worker.isRunning(): return
+        if not self.model_path:
+            QMessageBox.information(self, "모델 필요", "먼저 모델 파일을 추가하세요.")
+            return
+        prompt = self.prompt.toPlainText().strip()
+        if not prompt:
+            QMessageBox.information(self, "프롬프트 필요", "이미지 설명을 입력하세요.")
+            return
+        self.worker = GenerateWorker(self.model_path, prompt, self.negative.text(),
+            int(self.width_box.currentText()), int(self.height_box.currentText()),
+            self.steps.value(), self.cfg.value(), self.seed.value(), self.source_image, self.strength.value())
+        self.worker.progress.connect(self.on_progress)
+        self.worker.finished_image.connect(self.on_finished)
+        self.generate_btn.setEnabled(False)
+        self.cancel_btn.show()
+        self.progress.show()
+        self.progress.setRange(0, 0)
+        self.log.setText("모델 로딩 및 이미지 생성 중…")
+        self.worker.start()
+    def on_progress(self, message):
+        self.log.setText(message)
+    def on_finished(self, ok, result):
+        self.generate_btn.setEnabled(True)
+        self.cancel_btn.hide()
+        self.progress.hide()
+        if ok:
+            self.current_image = Path(result)
+            self.show_image(self.current_image)
+            self.refresh_library()
+            self.status.setText("이미지 생성 완료")
+            self.log.setText(self.current_image.name)
+        else:
+            self.status.setText("생성 종료")
+            self.log.setText(result)
+            if "취소" not in result:
+                QMessageBox.warning(self, "이미지 생성", result)
+    def cancel_generation(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.cancel()
+            self.log.setText("생성 취소 요청 중…")
+    def show_image(self, path: Path):
+        pix = QPixmap(str(path))
+        if not pix.isNull():
+            self.preview.setPixmap(pix.scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self.preview.setText("")
+            self.current_image = path
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.current_image and self.current_image.exists():
+            self.show_image(self.current_image)
+    def refresh_library(self):
+        self.library.clear()
+        for path in sorted(OUTPUTS.glob("image-*"), key=lambda p:p.stat().st_mtime if p.exists() else 0, reverse=True):
+            if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}: continue
+            item = QListWidgetItem(path.name)
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            self.library.addItem(item)
+    def select_library_image(self, item):
+        path = Path(item.data(Qt.ItemDataRole.UserRole))
+        if path.exists():
+            self.current_image = path
+            self.show_image(path)
+            self.status.setText("라이브러리 이미지 선택")
+    def save_current_as(self):
+        if not self.current_image or not self.current_image.exists(): return
+        path, _ = QFileDialog.getSaveFileName(self, "이미지 저장", self.current_image.name, "PNG (*.png);;JPEG (*.jpg)")
+        if path:
+            import shutil
+            shutil.copy2(self.current_image, path)
+    def closeEvent(self, event):
+        if self.worker and self.worker.isRunning():
+            self.worker.cancel()
+            self.worker.wait(2500)
+            if self.worker.isRunning():
+                QMessageBox.warning(self, "종료 대기", "이미지 생성 작업이 종료될 때까지 기다려 주세요.")
+                event.ignore()
+                return
+        event.accept()
+
+def apply_style(app):
+    app.setStyleSheet("""
+    * { font-family: 'Segoe UI', 'Malgun Gothic'; font-size: 10pt; color: #e6e9ef; }
+    QMainWindow, QWidget#Root { background: #111318; }
+    QFrame#Sidebar { background: #191c22; border: 1px solid #2b303a; border-radius: 16px; }
+    QFrame#Card { background: #191c22; border: 1px solid #2b303a; border-radius: 16px; }
+    QLabel#Brand { font-size: 17pt; font-weight: 700; }
+    QLabel#Title { font-size: 18pt; font-weight: 650; }
+    QLabel#Muted { color: #9099a8; }
+    QLabel#Preview { background: #15181e; border: 1px dashed #3a414d; border-radius: 12px; color: #9099a8; }
+    QTextEdit, QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #21252d; border: 1px solid #2b303a; border-radius: 10px; padding: 8px; selection-background-color: #6b8cff; }
+    QPushButton { background: #292e38; border: 0; border-radius: 10px; padding: 9px 12px; }
+    QPushButton:hover { background: #343b48; }
+    QPushButton#Primary { background: #6b8cff; color: white; font-weight: 650; padding: 12px; }
+    QPushButton#Primary:hover { background: #839eff; }
+    QPushButton:disabled { color: #777f8d; }
+    QListWidget { background: transparent; border: 0; }
+    QListWidget::item { padding: 7px; border-radius: 7px; }
+    QListWidget::item:selected { background: #292e38; }
+    QProgressBar { background: #292e38; border: 0; border-radius: 4px; height: 7px; }
+    QProgressBar::chunk { background: #6b8cff; border-radius: 4px; }
+    QSplitter::handle { background: transparent; width: 8px; }
+    QScrollBar:vertical { background: transparent; width: 10px; }
+    QScrollBar::handle:vertical { background: #3a414d; border-radius: 5px; }
+    """)
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setApplicationName("Local Image Lab")
+    apply_style(app)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
