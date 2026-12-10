@@ -16,7 +16,38 @@ DATA = ROOT / "data"
 MODELS = DATA / "models"
 OUTPUTS = DATA / "library"
 RUNTIME = ROOT / "runtime" / "sd"
-for folder in (MODELS, OUTPUTS):
+
+# Keep application data, temporary files and common AI/GPU caches beside the app.
+# These environment variables are set before Qt and the image engine are loaded.
+PORTABLE = DATA / "portable"
+PORTABLE_TEMP = PORTABLE / "temp"
+PORTABLE_PROFILE = PORTABLE / "profile"
+PORTABLE_CACHE = PORTABLE / "cache"
+PORTABLE_PATHS = {
+    "TEMP": PORTABLE_TEMP,
+    "TMP": PORTABLE_TEMP,
+    "TMPDIR": PORTABLE_TEMP,
+    "HOME": PORTABLE_PROFILE,
+    "USERPROFILE": PORTABLE_PROFILE,
+    "APPDATA": PORTABLE_PROFILE / "Roaming",
+    "LOCALAPPDATA": PORTABLE_PROFILE / "Local",
+    "XDG_CACHE_HOME": PORTABLE_CACHE / "xdg",
+    "XDG_CONFIG_HOME": PORTABLE_PROFILE / "config",
+    "HF_HOME": PORTABLE_CACHE / "huggingface",
+    "HUGGINGFACE_HUB_CACHE": PORTABLE_CACHE / "huggingface" / "hub",
+    "TRANSFORMERS_CACHE": PORTABLE_CACHE / "huggingface" / "transformers",
+    "TORCH_HOME": PORTABLE_CACHE / "torch",
+    "CUDA_CACHE_PATH": PORTABLE_CACHE / "cuda",
+    "TRITON_CACHE_DIR": PORTABLE_CACHE / "triton",
+    "NUMBA_CACHE_DIR": PORTABLE_CACHE / "numba",
+    "PIP_CACHE_DIR": PORTABLE_CACHE / "pip",
+    "MESA_SHADER_CACHE_DIR": PORTABLE_CACHE / "mesa",
+}
+for key, path in PORTABLE_PATHS.items():
+    path.mkdir(parents=True, exist_ok=True)
+    os.environ[key] = str(path)
+
+for folder in (MODELS, OUTPUTS, RUNTIME):
     folder.mkdir(parents=True, exist_ok=True)
 
 BG = "#111318"
