@@ -13,9 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-app-and-sdxl:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -38,10 +38,9 @@ jobs:
 
       - name: Build portable app
         working-directory: local-image-lab
-        run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name "Local Image Lab" app.py
+        run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local Image Lab" app.py
 
-      - name: Bundle independent image engine and default model
+      - name: Bundle SDXL model and engine
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -49,27 +48,67 @@ jobs:
           ./scripts/prepare-sd.ps1 -DestinationRoot "$package/runtime/sd"
           New-Item -ItemType Directory -Force "$package/data/models" | Out-Null
           New-Item -ItemType Directory -Force "$package/data/library" | Out-Null
-
-          # SDXL Base 1.0: bundled default checkpoint (approximately 6.94 GB).
           $model = "$package/data/models/sd_xl_base_1.0.safetensors"
           $modelUrl = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
           Invoke-WebRequest -Uri $modelUrl -OutFile $model
-          if ((Get-Item $model).Length -lt 6000000000) {
-            throw "Bundled SDXL checkpoint download is incomplete or unexpectedly small."
-          }
-
-          # Include the upstream model license and model card with the redistributed weights.
-          Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/LICENSE.md" -OutFile "$package/data/models/SDXL-LICENSE.md"
+          if ((Get-Item $model).Length -lt 6000000000) { throw "SDXL checkpoint download incomplete." }
+          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "$package/data/models/SDXL-LICENSE.txt"
           Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/README.md" -OutFile "$package/data/models/SDXL-MODEL-CARD.md"
           Copy-Item "local-image-lab/README.md" "$package/README.md"
-
-      - name: Create portable ZIP
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "local-image-lab/dist/Local Image Lab/*" -DestinationPath "Local-Image-Lab-Windows-x64.zip" -CompressionLevel Optimal
+          Compress-Archive -Path "$package/*" -DestinationPath "Local-Image-Lab-App-SDXL.zip" -CompressionLevel Optimal
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Local-Image-Lab-Windows-x64
-          path: Local-Image-Lab-Windows-x64.zip
+          name: Local-Image-Lab-App-SDXL
+          path: Local-Image-Lab-App-SDXL.zip
+          retention-days: 14
+
+  qwen-diffusion-model:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Download Qwen-Image-2512 Q3_K_M diffusion weights
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force "qwen-package/data/models" | Out-Null
+          $file = "qwen-package/data/models/qwen-image-2512-Q3_K_M.gguf"
+          $url = "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q3_K_M.gguf?download=true"
+          Invoke-WebRequest -Uri $url -OutFile $file
+          if ((Get-Item $file).Length -lt 8500000000) { throw "Qwen diffusion weights download incomplete." }
+          Invoke-WebRequest -Uri "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/README.md" -OutFile "qwen-package/data/models/QWEN-IMAGE-2512-MODEL-CARD.md"
+          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "qwen-package/data/models/QWEN-APACHE-2.0-LICENSE.txt"
+          Compress-Archive -Path "qwen-package/*" -DestinationPath "Local-Image-Lab-Qwen-Diffusion.zip" -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-Image-Lab-Qwen-Diffusion
+          path: Local-Image-Lab-Qwen-Diffusion.zip
+          retention-days: 14
+
+  qwen-components:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Download Qwen text encoder and VAE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $folder = "qwen-components/data/models/qwen"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $llm = "$folder/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"
+          $llmUrl = "https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf?download=true"
+          Invoke-WebRequest -Uri $llmUrl -OutFile $llm
+          if ((Get-Item $llm).Length -lt 4000000000) { throw "Qwen text encoder download incomplete." }
+          $vae = "$folder/qwen_image_vae.safetensors"
+          $vaeUrl = "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors?download=true"
+          Invoke-WebRequest -Uri $vaeUrl -OutFile $vae
+          if ((Get-Item $vae).Length -lt 200000000) { throw "Qwen VAE download incomplete." }
+          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "qwen-components/data/models/qwen/QWEN-COMPONENTS-APACHE-2.0-LICENSE.txt"
+          Compress-Archive -Path "qwen-components/*" -DestinationPath "Local-Image-Lab-Qwen-Components.zip" -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-Image-Lab-Qwen-Components
+          path: Local-Image-Lab-Qwen-Components.zip
           retention-days: 14
