@@ -62,7 +62,7 @@ QLabel#Title{font-size:18pt;font-weight:600;}
 QLabel#PageTitle{font-size:13pt;font-weight:600;}
 QLabel#Muted{color:@muted;}
 QLabel#Section{color:@muted;font-size:8.5pt;font-weight:600;padding:12px 4px 4px 4px;}
-QLabel#Pill{background:@surface2;border:1px solid @border;border-radius:12px;padding:4px 12px;color:@muted;}
+QLabel#Pill{background:@tn;border:0;border-radius:12px;padding:8px 14px;color:@muted;}
 QFrame#Card{background:@sf;border:0;border-radius:16px;}
 QFrame#Card QLabel{background:transparent;}
 QLabel#CardTitle{font-size:11pt;font-weight:600;}
@@ -95,13 +95,14 @@ QPushButton:disabled{color:@muted;background:@tn;}
 QPushButton#Primary{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;}
 QPushButton#Primary:hover{background:@accentHover;}
 QPushButton#Primary:disabled{background:@accentDis;color:@muted;}
+QFrame#Composer QPushButton#Quiet,QFrame#Composer QPushButton#Chip{border-radius:17px;padding:0 14px;}
 QPushButton#Send{background:@accent;border:0;border-radius:17px;color:@onAccent;font-size:13pt;font-weight:700;padding:0 8px;}
 QPushButton#Send:hover{background:@accentHover;}
 QPushButton#Ghost{background:@tn;border:0;color:@text;padding:7px 14px;border-radius:12px;font-weight:500;}
 QPushButton#Ghost:hover{background:@tn2;}
-QPushButton#Quiet{background:transparent;border:0;color:@muted;padding:0 14px;border-radius:17px;font-weight:500;}
+QPushButton#Quiet{background:transparent;border:0;color:@muted;padding:7px 12px;border-radius:12px;font-weight:500;}
 QPushButton#Quiet:hover{background:@tn;color:@text;}
-QPushButton#Chip{background:@tn;border:0;border-radius:17px;padding:0 14px;color:@muted;}
+QPushButton#Chip{background:@tn;border:0;border-radius:12px;padding:7px 14px;color:@muted;}
 QPushButton#Chip:hover{background:@tn2;color:@text;}
 QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
 QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:9px;color:@muted;}
