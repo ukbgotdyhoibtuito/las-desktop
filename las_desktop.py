@@ -422,13 +422,14 @@ class MainWindow(QMainWindow):
         side_holder = QWidget()
         side_holder.setFixedWidth(272)
         holder_layout = QVBoxLayout(side_holder)
-        holder_layout.setContentsMargins(14, 14, 2, 14)
+        holder_layout.setContentsMargins(14, 14, 12, 14)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
         shadow = QGraphicsDropShadowEffect(self.sidebar)
-        shadow.setBlurRadius(30)
-        shadow.setOffset(0, 4)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 2)
         shadow.setColor(QColor(0, 0, 0, 80))
+        self.sidebar_shadow = shadow
         self.sidebar.setGraphicsEffect(shadow)
         holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
@@ -1331,6 +1332,10 @@ class MainWindow(QMainWindow):
             self.update_welcome_hint()
 
     def apply_theme(self) -> None:
+        if hasattr(self, "sidebar_shadow"):
+            light = self.theme == "light"
+            self.sidebar_shadow.setBlurRadius(20 if light else 24)
+            self.sidebar_shadow.setColor(QColor(30, 40, 60, 26) if light else QColor(0, 0, 0, 80))
         app = QApplication.instance()
         app.setStyle("Fusion")
         theme = self.theme if self.theme in PALETTES else "dark"
