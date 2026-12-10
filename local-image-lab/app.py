@@ -276,6 +276,10 @@ class MainWindow(QMainWindow):
         self.model_combo.clear()
         models = sorted([p for p in MODELS.iterdir() if p.is_file() and p.suffix.lower() in {".safetensors", ".ckpt", ".gguf"}])
         for path in models: self.model_combo.addItem(path.name, str(path))
+        # Prefer the bundled default model so first-time users can generate immediately.
+        preferred = self.model_combo.findText("sd_xl_base_1.0.safetensors")
+        if preferred >= 0:
+            self.model_combo.setCurrentIndex(preferred)
         self.model_combo.blockSignals(False)
         self.model_changed()
     def model_changed(self):
