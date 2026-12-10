@@ -1928,7 +1928,7 @@ class MainWindow(QMainWindow):
             copy_button = QPushButton("복사")
             copy_button.setObjectName("Quiet")
             copy_button.setToolTip("답변 전체를 클립보드에 복사")
-            copy_button.clicked.connect(lambda checked=False, value=text: QApplication.clipboard().setText(value))
+            copy_button.clicked.connect(lambda checked=False, target=label: QApplication.clipboard().setText(target.text()))
             actions.addWidget(copy_button)
             frame_layout.addLayout(actions)
         row = QWidget()
