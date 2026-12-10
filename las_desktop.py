@@ -95,13 +95,13 @@ QPushButton:disabled{color:@muted;background:@tn;}
 QPushButton#Primary{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;}
 QPushButton#Primary:hover{background:@accentHover;}
 QPushButton#Primary:disabled{background:@accentDis;color:@muted;}
-QPushButton#Send{background:@accent;border:0;border-radius:10px;color:@onAccent;font-size:13pt;font-weight:700;padding:0 8px;}
+QPushButton#Send{background:@accent;border:0;border-radius:17px;color:@onAccent;font-size:13pt;font-weight:700;padding:0 8px;}
 QPushButton#Send:hover{background:@accentHover;}
 QPushButton#Ghost{background:@tn;border:0;color:@text;padding:7px 14px;border-radius:12px;font-weight:500;}
 QPushButton#Ghost:hover{background:@tn2;}
-QPushButton#Quiet{background:transparent;border:0;color:@muted;padding:7px 12px;border-radius:12px;font-weight:500;}
+QPushButton#Quiet{background:transparent;border:0;color:@muted;padding:0 14px;border-radius:17px;font-weight:500;}
 QPushButton#Quiet:hover{background:@tn;color:@text;}
-QPushButton#Chip{background:@tn;border:0;border-radius:15px;padding:6px 14px;color:@muted;}
+QPushButton#Chip{background:@tn;border:0;border-radius:17px;padding:0 14px;color:@muted;}
 QPushButton#Chip:hover{background:@tn2;color:@text;}
 QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
 QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:9px;color:@muted;}
@@ -620,11 +620,13 @@ class MainWindow(QMainWindow):
         self.attach_button = QPushButton("＋ 이미지")
         self.attach_button.setObjectName("Quiet")
         self.attach_button.setToolTip("이미지 파일 첨부")
+        self.attach_button.setFixedHeight(34)
         self.attach_button.clicked.connect(self.attach_image)
         tools.addWidget(self.attach_button)
         self.capture_button = QPushButton("화면 영역 캡처")
         self.capture_button.setObjectName("Quiet")
         self.capture_button.clicked.connect(self.capture_screen)
+        self.capture_button.setFixedHeight(34)
         tools.addWidget(self.capture_button)
         self.attachment_info = QLabel("")
         self.attachment_info.setObjectName("Muted")
@@ -642,6 +644,7 @@ class MainWindow(QMainWindow):
         self.agent_mode = QPushButton("에이전트 모드")
         self.agent_mode.setObjectName("Chip")
         self.agent_mode.setCheckable(True)
+        self.agent_mode.setFixedHeight(34)
         self.agent_mode.setCursor(Qt.CursorShape.PointingHandCursor)
         self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
         tools.addWidget(self.agent_mode)
@@ -649,7 +652,7 @@ class MainWindow(QMainWindow):
         self.send = QPushButton("↑")
         self.send.setObjectName("Send")
         self.send.setFixedHeight(34)
-        self.send.setMinimumWidth(40)
+        self.send.setFixedWidth(34)
         self.send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send.clicked.connect(self.send_message)
         tools.addWidget(self.send)
