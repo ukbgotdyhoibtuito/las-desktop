@@ -73,11 +73,16 @@ def detect_hardware():
         pass
     if not info["nvidia"] and platform.system() == "Windows":
         try:
-            probe = subprocess.run(["powershell", "-NoProfile", "-Command",
-                "Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name"],
+            command = "Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress"
+            probe = subprocess.run(["powershell", "-NoProfile", "-Command", command],
                 capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if probe.returncode == 0 and probe.stdout.strip():
-                info["gpu"] = probe.stdout.strip().splitlines()[0]
+                import json
+                gpu = json.loads(probe.stdout.strip())
+                info["gpu"] = str(gpu.get("Name") or info["gpu"])
+                adapter_ram = int(gpu.get("AdapterRAM") or 0)
+                if adapter_ram > 0:
+                    info["vram_gb"] = round(adapter_ram / (1024 ** 3), 1)
         except Exception:
             pass
     return info
@@ -96,6 +101,19 @@ def recommended_sdxl_settings(hardware):
     if ram >= 24:
         return {"width": 512, "height": 512, "steps": 12, "tier": "저메모리 GPU / 제한 모드"}
     return {"width": 512, "height": 512, "steps": 8, "tier": "실행 제한 권고"}
+
+
+def recommended_qwen_settings(hardware):
+    """Qwen-Image-2512 needs a much larger memory budget than SDXL."""
+    vram = hardware.get("vram_gb", 0)
+    ram = hardware.get("ram_gb", 0)
+    if vram >= 20 and ram >= 32:
+        return {"width": 1024, "height": 1024, "steps": 20, "tier": "Qwen 고성능"}
+    if vram >= 16 and ram >= 32:
+        return {"width": 768, "height": 1024, "steps": 16, "tier": "Qwen 권장"}
+    if vram >= 12 and ram >= 32:
+        return {"width": 768, "height": 768, "steps": 12, "tier": "Qwen 제한"}
+    return {"width": 512, "height": 512, "steps": 8, "tier": "Qwen 실행 비권장"}
 
 
 class GenerateWorker(QThread):
@@ -348,7 +366,8 @@ class MainWindow(QMainWindow):
         vram = f"{self.hardware['vram_gb']:.1f}GB VRAM" if self.hardware.get("vram_gb") else "전용 VRAM 확인 불가"
         return f"PC 감지: {self.hardware['gpu']} · RAM {self.hardware['ram_gb']:.1f}GB · {vram}"
     def apply_auto_settings(self):
-        profile = recommended_sdxl_settings(self.hardware)
+        is_qwen = bool(self.model_path and "qwen-image-2512" in self.model_path.name.lower())
+        profile = recommended_qwen_settings(self.hardware) if is_qwen else recommended_sdxl_settings(self.hardware)
         self.width_box.setCurrentText(str(profile["width"]))
         self.height_box.setCurrentText(str(profile["height"]))
         self.steps.setValue(profile["steps"])
@@ -411,13 +430,18 @@ class MainWindow(QMainWindow):
             return
         profile = recommended_sdxl_settings(self.hardware)
         is_qwen = "qwen-image-2512" in self.model_path.name.lower()
-        if is_qwen and self.hardware.get("vram_gb", 0) < 12 and self.hardware.get("ram_gb", 0) < 32:
-            answer = QMessageBox.warning(self, "Qwen 모델 실행 부담",
-                "Qwen-Image-2512는 약 9GB의 양자화 모델과 텍스트 인코더를 함께 사용합니다. 현재 감지된 메모리에서는 생성이 매우 느리거나 실패할 수 있습니다. 계속할까요?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel)
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        if is_qwen:
+            qwen_profile = recommended_qwen_settings(self.hardware)
+            self.width_box.setCurrentText(str(qwen_profile["width"]))
+            self.height_box.setCurrentText(str(qwen_profile["height"]))
+            self.steps.setValue(qwen_profile["steps"])
+            if qwen_profile["tier"] == "Qwen 실행 비권장":
+                answer = QMessageBox.warning(self, "Qwen 모델 실행 부담",
+                    "Qwen-Image-2512는 약 9GB의 확산 모델과 약 4.7GB의 텍스트 인코더, VAE를 함께 사용합니다. 현재 PC에서는 매우 느리거나 메모리 부족으로 실패할 수 있습니다. 계속할까요?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
         if not is_qwen and profile["tier"] == "실행 제한 권고":
             answer = QMessageBox.warning(self, "하드웨어 성능 부족",
                 "감지된 GPU 메모리와 시스템 RAM이 낮아 이미지 생성이 매우 오래 걸리거나 실패할 수 있습니다.\n현재 설정으로 계속할까요?",
