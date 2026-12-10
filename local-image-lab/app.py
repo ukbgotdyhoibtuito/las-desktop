@@ -298,7 +298,7 @@ class GenerateWorker(QThread):
             if code == 0 and out.exists() and out.stat().st_size:
                 self.finished_image.emit(True, str(out))
             else:
-                self.finished_image.emit(False, "생성 실패: " + (tail[-1] if tail else f"종료 코드 {code}"))
+                self.finished_image.emit(False, "생성 실패 (종료 코드 " + str(code) + "):\\n" + ("\\n".join(tail[-12:]) if tail else "엔진 로그가 없습니다."))
         except Exception as exc:
             self.finished_image.emit(False, str(exc))
 
