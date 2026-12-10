@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +41,27 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --windowed --onedir --name "Local Image Lab" app.py
 
-      - name: Bundle independent image engine
+      - name: Bundle independent image engine and default model
         shell: pwsh
         run: |
-          ./scripts/prepare-sd.ps1 -DestinationRoot "local-image-lab/dist/Local Image Lab/runtime/sd"
-          New-Item -ItemType Directory -Force "local-image-lab/dist/Local Image Lab/data/models" | Out-Null
-          New-Item -ItemType Directory -Force "local-image-lab/dist/Local Image Lab/data/library" | Out-Null
-          Copy-Item "local-image-lab/README.md" "local-image-lab/dist/Local Image Lab/README.md"
+          $ErrorActionPreference = "Stop"
+          $package = "local-image-lab/dist/Local Image Lab"
+          ./scripts/prepare-sd.ps1 -DestinationRoot "$package/runtime/sd"
+          New-Item -ItemType Directory -Force "$package/data/models" | Out-Null
+          New-Item -ItemType Directory -Force "$package/data/library" | Out-Null
+
+          # SDXL Base 1.0: bundled default checkpoint (approximately 6.94 GB).
+          $model = "$package/data/models/sd_xl_base_1.0.safetensors"
+          $modelUrl = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
+          Invoke-WebRequest -Uri $modelUrl -OutFile $model
+          if ((Get-Item $model).Length -lt 6000000000) {
+            throw "Bundled SDXL checkpoint download is incomplete or unexpectedly small."
+          }
+
+          # Include the upstream model license and model card with the redistributed weights.
+          Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/LICENSE.md" -OutFile "$package/data/models/SDXL-LICENSE.md"
+          Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/README.md" -OutFile "$package/data/models/SDXL-MODEL-CARD.md"
+          Copy-Item "local-image-lab/README.md" "$package/README.md"
 
       - name: Create portable ZIP
         shell: pwsh
