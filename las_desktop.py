@@ -1856,7 +1856,7 @@ class MainWindow(QMainWindow):
                 self.engine.stop()
             target.unlink()
             self.refresh_models()
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "비전 인코더 삭제", str(exc))
 
     def load_chat_messages(self, chat_id: int) -> list[dict]:
@@ -2338,8 +2338,14 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.stop_chat()
-        if self.download_worker and self.download_worker.isRunning():
-            self.download_worker.cancel()
+        for cancellable in (
+            self.download_worker, getattr(self, "img_worker", None),
+            getattr(self, "img_dl", None),
+        ):
+            if cancellable is not None and cancellable.isRunning():
+                cancel = getattr(cancellable, "cancel", None)
+                if callable(cancel):
+                    cancel()
         workers = (
             self.worker, self.download_worker, self.catalog_worker,
             self.search_worker, self.engine_worker, self.bench_worker,
