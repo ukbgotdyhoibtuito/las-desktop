@@ -306,6 +306,31 @@ def make_tag(text: str, kind: str = "") -> QLabel:
     return tag
 
 
+ATTACH_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+ATTACH_TEXT_LIMIT = 30000
+
+
+def import_text_file(path: str) -> Path:
+    """글자로 읽을 수 있는 파일만 앱 첨부 폴더로 복사한다. 내용은 대화에 글로 함께 전달된다."""
+    source = Path(path)
+    if source.stat().st_size > 1024 * 1024:
+        raise RuntimeError("텍스트 파일은 1MB 이하만 첨부할 수 있습니다.")
+    head = source.read_bytes()[:4096]
+    if b"\x00" in head:
+        raise RuntimeError("글자로 읽을 수 없는 파일입니다. (이미지는 png/jpg/webp/bmp, 그 외는 텍스트·코드 파일을 지원해요)")
+    folder = DATA / "attachments"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{int(time.time() * 1000) % 10**8:08d}-{re.sub(r'[^\w.\-가-힣]+', '_', source.name)}"
+    shutil.copyfile(source, target)
+    return target
+
+
+def attachment_text(path: Path) -> str:
+    raw = path.read_bytes().decode("utf-8", errors="replace")
+    clipped = raw[:ATTACH_TEXT_LIMIT] + ("\n…(길어서 여기까지만 전달됨)" if len(raw) > ATTACH_TEXT_LIMIT else "")
+    return f"[첨부 파일: {path.name.split('-', 1)[-1]}]\n```\n{clipped}\n```"
+
+
 def connect_db() -> sqlite3.Connection:
     db = sqlite3.connect(DATA / "studio.sqlite3", check_same_thread=False)
     db.row_factory = sqlite3.Row
@@ -618,9 +643,9 @@ class MainWindow(QMainWindow):
 
         tools = QHBoxLayout()
         tools.setSpacing(2)
-        self.attach_button = QPushButton("＋ 이미지")
+        self.attach_button = QPushButton("＋")
         self.attach_button.setObjectName("Quiet")
-        self.attach_button.setToolTip("이미지 파일 첨부")
+        self.attach_button.setToolTip("파일 첨부 (이미지, 텍스트·코드 파일)")
         self.attach_button.setFixedHeight(34)
         self.attach_button.clicked.connect(self.attach_image)
         tools.addWidget(self.attach_button)
@@ -1705,18 +1730,17 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "실행 엔진", message)
 
     def attach_image(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self, "이미지 첨부", "",
-            "Images (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)",
-        )
-        if not path:
-            return
-        try:
-            stored = import_image(path)
-            self.pending_attachments.append(stored)
-            self.update_attachment_info()
-        except Exception as exc:
-            QMessageBox.warning(self, "이미지 첨부", str(exc))
+        paths, _ = QFileDialog.getOpenFileNames(self, "파일 첨부", "", "모든 파일 (*)")
+        for path in paths:
+            try:
+                if Path(path).suffix.lower() in ATTACH_IMAGE_SUFFIXES:
+                    stored = import_image(path)
+                else:
+                    stored = import_text_file(path)
+                self.pending_attachments.append(stored)
+            except Exception as exc:
+                QMessageBox.warning(self, "파일 첨부", f"{Path(path).name}: {exc}")
+        self.update_attachment_info()
 
     def capture_screen(self) -> None:
         if self.capture_overlay is not None:
@@ -1749,7 +1773,7 @@ class MainWindow(QMainWindow):
     def update_attachment_info(self) -> None:
         names = [path.name for path in self.pending_attachments]
         if names:
-            self.attachment_info.setText(f"📎 {names[0]}" if len(names) == 1 else f"📎 이미지 {len(names)}개 첨부됨")
+            self.attachment_info.setText(f"📎 {names[0]}" if len(names) == 1 else f"📎 {len(names)}개 첨부됨")
         self.attachment_info.setVisible(bool(names))
         self.clear_attachments_button.setVisible(bool(names))
 
@@ -1792,15 +1816,19 @@ class MainWindow(QMainWindow):
                 (row["id"],),
             ).fetchall()
             images = []
+            extra = []
             for attachment in attachments:
                 path = Path(attachment["file_path"]).resolve()
                 try:
                     path.relative_to((DATA / "attachments").resolve())
                     if path.is_file():
-                        images.append(str(path))
+                        if path.suffix.lower() in ATTACH_IMAGE_SUFFIXES:
+                            images.append(str(path))
+                        else:
+                            extra.append(attachment_text(path))
                 except (ValueError, OSError):
                     continue
-            loaded.append({"role": row["role"], "content": row["content"], "images": images})
+            loaded.append({"role": row["role"], "content": "\n\n".join([row["content"], *extra]), "images": images})
         return loaded
 
     def clear_messages(self) -> None:
@@ -1952,14 +1980,14 @@ class MainWindow(QMainWindow):
         if not text and not self.pending_attachments:
             return
         if not text and self.pending_attachments:
-            text = "첨부한 이미지를 분석하고 설명해 줘."
+            text = "첨부한 내용을 분석하고 설명해 줘."
         if self.worker and self.worker.isRunning():
             self.stop_chat()
             return
         if self.pending_attachments and len(self.pending_attachments) > 4:
             QMessageBox.warning(self, "이미지 첨부", "한 번에 최대 4장의 이미지만 첨부할 수 있습니다.")
             return
-        if self.pending_attachments:
+        if any(path.suffix.lower() in ATTACH_IMAGE_SUFFIXES for path in self.pending_attachments):
             selected_projector = self.projector_box.currentData() or ""
             active_projector = self.engine.projector_path.name if self.engine.projector_path else ""
             if not selected_projector or not self.engine.is_running() or selected_projector != active_projector:
