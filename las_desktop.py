@@ -495,6 +495,12 @@ class MainWindow(QMainWindow):
         self.history_wrap.setMaximumHeight(0)
         wrap_layout = QVBoxLayout(self.history_wrap)
         wrap_layout.setContentsMargins(0, 2, 0, 4)
+        self.history_search = QLineEdit()
+        self.history_search.setPlaceholderText("대화 검색…")
+        self.history_search.setClearButtonEnabled(True)
+        self.history_search.setToolTip("대화 제목으로 검색")
+        self.history_search.textChanged.connect(self.refresh_chats)
+        wrap_layout.addWidget(self.history_search)
         self.history = QListWidget()
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
@@ -754,6 +760,7 @@ class MainWindow(QMainWindow):
         file_row.setSpacing(10)
         self.lib_files = QListWidget()
         self.lib_files.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
+        self.lib_files.itemDoubleClicked.connect(self.open_workspace_file)
         file_row.addWidget(self.lib_files, 2)
         self.lib_preview = QPlainTextEdit()
         self.lib_preview.setReadOnly(True)
@@ -817,6 +824,23 @@ class MainWindow(QMainWindow):
                 self.lib_preview.setPlainText(target.read_text(encoding="utf-8", errors="replace"))
         except (ValueError, OSError) as exc:
             self.lib_preview.setPlainText(f"열 수 없습니다: {exc}")
+
+    def open_workspace_file(self, item: QListWidgetItem) -> None:
+        if item is None:
+            return
+        try:
+            root = WORKSPACE.resolve()
+            candidate = WORKSPACE / item.text()
+            if candidate.is_symlink():
+                raise ValueError("심볼릭 링크는 열 수 없습니다.")
+            target = candidate.resolve(strict=True)
+            target.relative_to(root)
+            if not target.is_file():
+                raise ValueError("파일이 아닙니다.")
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
+                raise OSError("기본 앱으로 파일을 열지 못했습니다.")
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "작업공간 파일", f"파일을 열 수 없습니다: {exc}")
 
     def open_library_item(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.ItemDataRole.UserRole)
@@ -975,10 +999,17 @@ class MainWindow(QMainWindow):
         name = QLabel(label)
         name.setObjectName("Muted")
         box.addWidget(name)
+        row = QHBoxLayout()
         path = QLabel(value)
         path.setWordWrap(True)
         path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        box.addWidget(path)
+        row.addWidget(path, 1)
+        copy_button = QPushButton("경로 복사")
+        copy_button.setObjectName("Quiet")
+        copy_button.setToolTip(f"{label} 경로를 클립보드에 복사")
+        copy_button.clicked.connect(lambda checked=False, text=value: QApplication.clipboard().setText(text))
+        row.addWidget(copy_button)
+        box.addLayout(row)
         return box
 
     # ---- 이미지 생성 ----
@@ -1232,6 +1263,7 @@ class MainWindow(QMainWindow):
         self.model_list = QListWidget()
         self.model_list.setMinimumHeight(110)
         self.model_list.setMaximumHeight(220)
+        self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
         mine_box.addWidget(self.model_list, 1)
         projector_row = QHBoxLayout()
         projector_label = QLabel("비전 인코더 (mmproj)")
@@ -1674,7 +1706,20 @@ class MainWindow(QMainWindow):
         item = self.model_list.currentItem()
         if not item:
             return
+        if self.download_worker and self.download_worker.isRunning():
+            QMessageBox.information(self, "모델 삭제", "모델 다운로드가 진행 중입니다. 완료하거나 취소한 뒤 다시 시도하세요.")
+            return
+        if self.engine_worker and self.engine_worker.isRunning():
+            QMessageBox.information(self, "모델 삭제", "엔진 시작 작업이 진행 중입니다. 완료된 뒤 다시 시도하세요.")
+            return
         name = item.data(Qt.ItemDataRole.UserRole)
+        target = MODEL_DIR / name
+        try:
+            if target.resolve().parent != MODEL_DIR.resolve() or target.is_symlink():
+                raise ValueError("앱 모델 폴더 바로 아래의 일반 파일만 삭제할 수 있습니다.")
+        except OSError as exc:
+            QMessageBox.warning(self, "모델 삭제", str(exc))
+            return
         answer = QMessageBox.question(
             self, "모델 삭제", f"앱 내부에 저장된 {name} 모델을 삭제할까요?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1682,14 +1727,14 @@ class MainWindow(QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        if self.engine.model_path and self.engine.model_path.name == name:
-            self.engine.stop()
         try:
-            (MODEL_DIR / name).unlink()
+            if self.engine.model_path and self.engine.model_path.name == name:
+                self.engine.stop()
+            target.unlink()
             if self.model == name:
                 self.model = ""
             self.refresh_models()
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "모델 삭제", str(exc))
 
     def projector_changed(self) -> None:
@@ -1790,6 +1835,12 @@ class MainWindow(QMainWindow):
         if not name:
             QMessageBox.information(self, "비전 인코더", "삭제할 인코더를 선택하세요.")
             return
+        if self.download_worker and self.download_worker.isRunning():
+            QMessageBox.information(self, "비전 인코더", "모델 다운로드가 진행 중입니다. 완료하거나 취소한 뒤 다시 시도하세요.")
+            return
+        if self.engine_worker and self.engine_worker.isRunning():
+            QMessageBox.information(self, "비전 인코더", "엔진 시작 작업이 진행 중입니다. 완료된 뒤 다시 시도하세요.")
+            return
         answer = QMessageBox.question(
             self, "비전 인코더 삭제", f"앱 내부의 {name} 파일을 삭제할까요?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1797,10 +1848,13 @@ class MainWindow(QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        if self.engine.projector_path and self.engine.projector_path.name == name:
-            self.engine.stop()
+        target = MODEL_DIR / name
         try:
-            (MODEL_DIR / name).unlink()
+            if target.resolve().parent != MODEL_DIR.resolve() or target.is_symlink():
+                raise ValueError("앱 모델 폴더 바로 아래의 일반 파일만 삭제할 수 있습니다.")
+            if self.engine.projector_path and self.engine.projector_path.name == name:
+                self.engine.stop()
+            target.unlink()
             self.refresh_models()
         except OSError as exc:
             QMessageBox.warning(self, "비전 인코더 삭제", str(exc))
@@ -1868,6 +1922,15 @@ class MainWindow(QMainWindow):
             attachment_label = QLabel(f"📎 {name}")
             attachment_label.setObjectName("Muted")
             frame_layout.addWidget(attachment_label)
+        if not is_user:
+            actions = QHBoxLayout()
+            actions.addStretch(1)
+            copy_button = QPushButton("복사")
+            copy_button.setObjectName("Quiet")
+            copy_button.setToolTip("답변 전체를 클립보드에 복사")
+            copy_button.clicked.connect(lambda checked=False, value=text: QApplication.clipboard().setText(value))
+            actions.addWidget(copy_button)
+            frame_layout.addLayout(actions)
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
@@ -1888,16 +1951,24 @@ class MainWindow(QMainWindow):
 
     def refresh_chats(self) -> None:
         self.history.clear()
-        for chat in self.db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall():
+        query = self.history_search.text().strip() if hasattr(self, "history_search") else ""
+        if query:
+            rows = self.db.execute(
+                "SELECT id,title FROM chats WHERE title LIKE ? ESCAPE '\\' ORDER BY updated DESC LIMIT 100",
+                ("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",),
+            ).fetchall()
+        else:
+            rows = self.db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall()
+        for chat in rows:
             item = QListWidgetItem(chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
             self.history.addItem(item)
         if not self.history.count():
-            empty = QListWidgetItem("아직 채팅이 없어요")
+            empty = QListWidgetItem("검색 결과가 없어요" if query else "아직 채팅이 없어요")
             empty.setFlags(Qt.ItemFlag.NoItemFlags)
             self.history.addItem(empty)
         if getattr(self, "history_open", False):
-            self.history_wrap.setMaximumHeight(min(280, max(1, self.history.count()) * 38 + 14))
+            self.history_wrap.setMaximumHeight(min(320, (self.history.count() + 1) * 38 + 54))
 
     def new_chat_shortcut(self) -> None:
         self.navigate("chat")
@@ -2257,15 +2328,25 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.stop_chat()
-        if self.worker and self.worker.isRunning():
-            self.worker.wait(2500)
         if self.download_worker and self.download_worker.isRunning():
             self.download_worker.cancel()
-            self.download_worker.wait(3000)
-        if self.catalog_worker and self.catalog_worker.isRunning():
-            self.catalog_worker.wait(1000)
-        if self.engine_worker and self.engine_worker.isRunning():
-            self.engine_worker.wait(1000)
+        workers = (
+            self.worker, self.download_worker, self.catalog_worker,
+            self.search_worker, self.engine_worker, self.bench_worker,
+            self.hardware_worker, getattr(self, "img_worker", None),
+            getattr(self, "img_dl", None), getattr(self, "agent_worker", None),
+        )
+        active = []
+        for worker in workers:
+            if worker is not None and worker.isRunning():
+                worker.wait(1200)
+                if worker.isRunning():
+                    active.append(worker)
+        if active:
+            event.ignore()
+            self.status.setText("○ 백그라운드 작업 종료 대기 중 · 작업이 끝나면 앱을 닫아 주세요")
+            QTimer.singleShot(800, self.close)
+            return
         if self.capture_overlay is not None:
             self.capture_overlay.close()
         self.engine.stop()
