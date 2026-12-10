@@ -322,107 +322,122 @@ class MainWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
-        layout = QHBoxLayout(root)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(12)
-        sidebar = QFrame()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(226)
-        sl = QVBoxLayout(sidebar)
-        sl.setContentsMargins(18, 20, 18, 18)
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(24, 20, 24, 20)
+        outer.setSpacing(24)
+
+        # Brand-only whitespace column: intentionally no navigation or controls.
+        brand_area = QFrame()
+        brand_area.setObjectName("BrandArea")
+        brand_area.setFixedWidth(214)
+        brand_layout = QVBoxLayout(brand_area)
+        brand_layout.setContentsMargins(4, 8, 4, 0)
+        brand_layout.setSpacing(5)
         brand = QLabel("Local Image Lab")
         brand.setObjectName("Brand")
-        sl.addWidget(brand)
-        sub = QLabel("by Local AI Studio")
-        sub.setObjectName("Muted")
-        sl.addWidget(sub)
-        sl.addSpacing(26)
-        sl.addWidget(QLabel("작업"))
-        self.new_btn = QPushButton("＋  새 이미지 생성")
-        self.new_btn.clicked.connect(self.reset_editor)
-        sl.addWidget(self.new_btn)
-        self.edit_btn = QPushButton("▧  이미지 수정")
-        self.edit_btn.clicked.connect(self.choose_source)
-        sl.addWidget(self.edit_btn)
-        sl.addSpacing(20)
-        sl.addWidget(QLabel("라이브러리"))
-        self.library = QListWidget()
-        self.library.itemClicked.connect(self.select_library_image)
-        sl.addWidget(self.library, 1)
-        sl.addWidget(QLabel("모델"))
-        self.model_combo = QComboBox()
-        self.model_combo.currentIndexChanged.connect(self.model_changed)
-        sl.addWidget(self.model_combo)
-        model_row = QHBoxLayout()
-        add_model = QPushButton("모델 파일 추가")
-        add_model.clicked.connect(self.add_model)
-        refresh = QPushButton("↻")
-        refresh.setFixedWidth(38)
-        refresh.clicked.connect(self.refresh_models)
-        model_row.addWidget(add_model, 1)
-        model_row.addWidget(refresh)
-        sl.addLayout(model_row)
-        layout.addWidget(sidebar)
+        brand_layout.addWidget(brand)
+        sub = QLabel("✳ Local AI Studio")
+        sub.setObjectName("BrandSub")
+        brand_layout.addWidget(sub)
+        brand_layout.addStretch(1)
+        outer.addWidget(brand_area)
+
         main = QVBoxLayout()
-        main.setSpacing(12)
-        header = QHBoxLayout()
-        title = QLabel("이미지 스튜디오")
+        main.setSpacing(16)
+        top = QHBoxLayout()
+        heading = QVBoxLayout()
+        title = QLabel("이미지 만들기")
         title.setObjectName("Title")
-        header.addWidget(title)
-        header.addStretch(1)
-        self.status = QLabel("로컬 이미지 생성")
+        heading.addWidget(title)
+        self.status = QLabel("로컬에서 생성하고, 결과는 내 PC에 저장됩니다")
         self.status.setObjectName("Muted")
-        header.addWidget(self.status)
-        main.addLayout(header)
+        heading.addWidget(self.status)
+        top.addLayout(heading)
+        top.addStretch(1)
+        model_box = QVBoxLayout()
+        model_caption = QLabel("사용 모델")
+        model_caption.setObjectName("Muted")
+        model_box.addWidget(model_caption)
+        self.model_combo = QComboBox()
+        self.model_combo.setMinimumWidth(230)
+        self.model_combo.currentIndexChanged.connect(self.model_changed)
+        model_box.addWidget(self.model_combo)
+        top.addLayout(model_box)
+        main.addLayout(top)
+
         self.hardware_label = QLabel(self.hardware_text())
-        self.hardware_label.setObjectName("Muted")
+        self.hardware_label.setObjectName("Hardware")
         self.hardware_label.setWordWrap(True)
         main.addWidget(self.hardware_label)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        workspace = QSplitter(Qt.Orientation.Horizontal)
+        workspace.setObjectName("Workspace")
         preview_card = QFrame()
-        preview_card.setObjectName("Card")
+        preview_card.setObjectName("PreviewCard")
         pv = QVBoxLayout(preview_card)
-        pv.setContentsMargins(16, 16, 16, 16)
-        self.preview = QLabel("생성된 이미지가 여기에 표시됩니다")
-        self.preview.setObjectName("Preview")
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(360, 360)
-        self.preview.setWordWrap(True)
-        pv.addWidget(self.preview, 1)
-        actions = QHBoxLayout()
-        self.edit_current = QPushButton("선택 이미지 수정")
-        self.edit_current.clicked.connect(self.use_current_as_source)
+        pv.setContentsMargins(18, 18, 18, 18)
+        pv.setSpacing(14)
+        preview_head = QHBoxLayout()
+        preview_title = QLabel("미리보기")
+        preview_title.setObjectName("SectionTitle")
+        preview_head.addWidget(preview_title)
+        preview_head.addStretch(1)
         self.save_copy = QPushButton("다른 이름으로 저장")
         self.save_copy.clicked.connect(self.save_current_as)
-        actions.addWidget(self.edit_current)
-        actions.addWidget(self.save_copy)
-        pv.addLayout(actions)
-        splitter.addWidget(preview_card)
+        preview_head.addWidget(self.save_copy)
+        pv.addLayout(preview_head)
+        self.preview = QLabel("생성한 이미지가 여기에 표시됩니다")
+        self.preview.setObjectName("Preview")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumSize(380, 420)
+        self.preview.setWordWrap(True)
+        pv.addWidget(self.preview, 1)
+        image_actions = QHBoxLayout()
+        self.edit_current = QPushButton("선택 이미지를 수정에 사용")
+        self.edit_current.clicked.connect(self.use_current_as_source)
+        self.new_btn = QPushButton("새 작업")
+        self.new_btn.clicked.connect(self.reset_editor)
+        image_actions.addWidget(self.edit_current)
+        image_actions.addWidget(self.new_btn)
+        pv.addLayout(image_actions)
+        workspace.addWidget(preview_card)
+
         controls = QFrame()
-        controls.setObjectName("Card")
+        controls.setObjectName("ControlsCard")
         cv = QVBoxLayout(controls)
-        cv.setContentsMargins(18, 18, 18, 18)
+        cv.setContentsMargins(20, 20, 20, 20)
+        cv.setSpacing(11)
+        controls_title = QLabel("생성 설정")
+        controls_title.setObjectName("SectionTitle")
+        cv.addWidget(controls_title)
         cv.addWidget(QLabel("프롬프트"))
         self.prompt = QTextEdit()
         self.prompt.setPlaceholderText("만들고 싶은 이미지를 자세히 설명하세요…")
-        self.prompt.setMinimumHeight(130)
+        self.prompt.setMinimumHeight(118)
         cv.addWidget(self.prompt)
         cv.addWidget(QLabel("네거티브 프롬프트"))
         self.negative = QLineEdit()
-        self.negative.setPlaceholderText("원하지 않는 요소 (선택)")
+        self.negative.setPlaceholderText("제외할 요소 (선택)")
         cv.addWidget(self.negative)
-        self.source_label = QLabel("시작 이미지: 없음")
+
+        source_title = QLabel("이미지 수정")
+        source_title.setObjectName("FieldTitle")
+        cv.addWidget(source_title)
+        self.source_label = QLabel("시작 이미지 없음")
         self.source_label.setObjectName("Muted")
         cv.addWidget(self.source_label)
         source_row = QHBoxLayout()
-        choose = QPushButton("시작 이미지 선택")
+        choose = QPushButton("이미지 선택")
         choose.clicked.connect(self.choose_source)
         clear = QPushButton("해제")
         clear.clicked.connect(self.clear_source)
-        source_row.addWidget(choose)
+        source_row.addWidget(choose, 1)
         source_row.addWidget(clear)
         cv.addLayout(source_row)
+
         form = QGridLayout()
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
         self.width_box = QComboBox()
         self.width_box.addItems(["512", "768", "1024"])
         self.width_box.setCurrentText("1024")
@@ -443,12 +458,21 @@ class MainWindow(QMainWindow):
         self.strength.setRange(.05, 1)
         self.strength.setSingleStep(.05)
         self.strength.setValue(.65)
-        fields = [("너비", self.width_box), ("높이", self.height_box), ("스텝", self.steps),
-                  ("CFG", self.cfg), ("시드 (-1=랜덤)", self.seed), ("수정 강도", self.strength)]
+        fields = [("너비", self.width_box), ("높이", self.height_box),
+                  ("스텝", self.steps), ("CFG", self.cfg),
+                  ("시드 (-1=랜덤)", self.seed), ("수정 강도", self.strength)]
         for i, (label, widget) in enumerate(fields):
-            form.addWidget(QLabel(label), i // 2 * 2, i % 2)
-            form.addWidget(widget, i // 2 * 2 + 1, i % 2)
+            cell = QVBoxLayout()
+            caption = QLabel(label)
+            caption.setObjectName("Muted")
+            cell.addWidget(caption)
+            cell.addWidget(widget)
+            form.addLayout(cell, i // 2, i % 2)
         cv.addLayout(form)
+
+        self.auto_optimize = QPushButton("⚙  PC 사양에 맞게 자동 최적화")
+        self.auto_optimize.clicked.connect(self.apply_auto_settings)
+        cv.addWidget(self.auto_optimize)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.hide()
@@ -457,9 +481,6 @@ class MainWindow(QMainWindow):
         self.log.setObjectName("Muted")
         self.log.setWordWrap(True)
         cv.addWidget(self.log)
-        self.auto_optimize = QPushButton("⚙  PC 사양에 맞게 자동 최적화")
-        self.auto_optimize.clicked.connect(self.apply_auto_settings)
-        cv.addWidget(self.auto_optimize)
         self.generate_btn = QPushButton("이미지 생성")
         self.generate_btn.setObjectName("Primary")
         self.generate_btn.clicked.connect(self.generate)
@@ -469,10 +490,39 @@ class MainWindow(QMainWindow):
         self.cancel_btn.hide()
         cv.addWidget(self.cancel_btn)
         cv.addStretch(1)
-        splitter.addWidget(controls)
-        splitter.setSizes([620, 420])
-        main.addWidget(splitter, 1)
-        layout.addLayout(main, 1)
+        workspace.addWidget(controls)
+        workspace.setSizes([700, 430])
+        workspace.setStretchFactor(0, 7)
+        workspace.setStretchFactor(1, 4)
+        main.addWidget(workspace, 1)
+
+        library_card = QFrame()
+        library_card.setObjectName("LibraryCard")
+        library_layout = QVBoxLayout(library_card)
+        library_layout.setContentsMargins(14, 10, 14, 10)
+        library_layout.setSpacing(8)
+        library_head = QHBoxLayout()
+        library_title = QLabel("최근 이미지")
+        library_title.setObjectName("SectionTitle")
+        library_head.addWidget(library_title)
+        library_head.addStretch(1)
+        add_model = QPushButton("모델 파일 추가")
+        add_model.clicked.connect(self.add_model)
+        refresh = QPushButton("모델 새로고침")
+        refresh.clicked.connect(self.refresh_models)
+        library_head.addWidget(add_model)
+        library_head.addWidget(refresh)
+        library_layout.addLayout(library_head)
+        self.library = QListWidget()
+        self.library.setObjectName("Library")
+        self.library.setMaximumHeight(92)
+        self.library.setFlow(QListWidget.Flow.LeftToRight)
+        self.library.setWrapping(False)
+        self.library.setMovement(QListWidget.Movement.Static)
+        self.library.itemClicked.connect(self.select_library_image)
+        library_layout.addWidget(self.library)
+        main.addWidget(library_card)
+        outer.addLayout(main, 1)
     def hardware_text(self):
         vram = f"{self.hardware['vram_gb']:.1f}GB VRAM" if self.hardware.get("vram_gb") else "전용 VRAM 확인 불가"
         return f"PC 감지: {self.hardware['gpu']} · RAM {self.hardware['ram_gb']:.1f}GB · {vram}"
@@ -720,28 +770,33 @@ class MainWindow(QMainWindow):
 
 def apply_style(app):
     app.setStyleSheet("""
-    * { font-family: 'Segoe UI', 'Malgun Gothic'; font-size: 10pt; color: #e6e9ef; }
-    QMainWindow, QWidget#Root { background: #111318; }
-    QFrame#Sidebar { background: #191c22; border: 1px solid #2b303a; border-radius: 16px; }
-    QFrame#Card { background: #191c22; border: 1px solid #2b303a; border-radius: 16px; }
-    QLabel#Brand { font-size: 17pt; font-weight: 700; }
-    QLabel#Title { font-size: 18pt; font-weight: 650; }
-    QLabel#Muted { color: #9099a8; }
-    QLabel#Preview { background: #15181e; border: 1px dashed #3a414d; border-radius: 12px; color: #9099a8; }
-    QTextEdit, QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #21252d; border: 1px solid #2b303a; border-radius: 10px; padding: 8px; selection-background-color: #6b8cff; }
-    QPushButton { background: #292e38; border: 0; border-radius: 10px; padding: 9px 12px; }
-    QPushButton:hover { background: #343b48; }
-    QPushButton#Primary { background: #6b8cff; color: white; font-weight: 650; padding: 12px; }
-    QPushButton#Primary:hover { background: #839eff; }
-    QPushButton:disabled { color: #777f8d; }
-    QListWidget { background: transparent; border: 0; }
-    QListWidget::item { padding: 7px; border-radius: 7px; }
-    QListWidget::item:selected { background: #292e38; }
-    QProgressBar { background: #292e38; border: 0; border-radius: 4px; height: 7px; }
-    QProgressBar::chunk { background: #6b8cff; border-radius: 4px; }
-    QSplitter::handle { background: transparent; width: 8px; }
-    QScrollBar:vertical { background: transparent; width: 10px; }
-    QScrollBar::handle:vertical { background: #3a414d; border-radius: 5px; }
+    * { font-family: 'Segoe UI', 'Malgun Gothic'; font-size: 10pt; color: #e9eaf0; }
+    QMainWindow, QWidget#Root { background: #101116; }
+    QFrame#BrandArea { background: transparent; border: 0; }
+    QLabel#Brand { color: #f4f4f7; font-size: 18pt; font-weight: 700; letter-spacing: -0.4px; }
+    QLabel#BrandSub { color: #9da2b2; font-size: 10pt; }
+    QLabel#Title { color: #f4f4f7; font-size: 22pt; font-weight: 700; }
+    QLabel#SectionTitle { color: #f0f1f5; font-size: 11pt; font-weight: 650; }
+    QLabel#FieldTitle { color: #dfe1e9; font-weight: 600; }
+    QLabel#Muted { color: #9298a8; }
+    QLabel#Hardware { color: #a6adbd; background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07); border-radius: 11px; padding: 10px 13px; }
+    QFrame#PreviewCard, QFrame#ControlsCard, QFrame#LibraryCard { background: rgba(30,32,41,0.88); border: 1px solid rgba(255,255,255,0.075); border-radius: 18px; }
+    QLabel#Preview { background: rgba(12,13,18,0.55); border: 1px dashed rgba(255,255,255,0.14); border-radius: 13px; color: #777f91; }
+    QTextEdit, QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: rgba(13,15,21,0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; padding: 9px 10px; selection-background-color: #777eea; }
+    QTextEdit:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid rgba(145,151,255,0.65); }
+    QPushButton { background: rgba(255,255,255,0.075); border: 1px solid rgba(255,255,255,0.055); border-radius: 10px; padding: 9px 12px; color: #e5e7ef; }
+    QPushButton:hover { background: rgba(255,255,255,0.13); }
+    QPushButton#Primary { background: #777eea; border: 0; color: white; font-weight: 700; padding: 12px; }
+    QPushButton#Primary:hover { background: #898ff4; }
+    QPushButton:disabled { color: #666c7b; }
+    QListWidget#Library { background: transparent; border: 0; outline: 0; }
+    QListWidget#Library::item { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.045); border-radius: 8px; padding: 8px 12px; margin-right: 6px; }
+    QListWidget#Library::item:selected { background: rgba(119,126,234,0.22); border-color: rgba(145,151,255,0.45); }
+    QProgressBar { background: rgba(255,255,255,0.08); border: 0; border-radius: 4px; height: 7px; }
+    QProgressBar::chunk { background: #898ff4; border-radius: 4px; }
+    QSplitter::handle { background: transparent; width: 10px; }
+    QScrollBar:vertical, QScrollBar:horizontal { background: transparent; width: 9px; height: 9px; }
+    QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 24px; min-width: 24px; }
     """)
 if __name__ == "__main__":
     app = QApplication(sys.argv)
