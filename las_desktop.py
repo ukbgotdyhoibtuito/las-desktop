@@ -62,49 +62,53 @@ QLabel#PageTitle{font-size:13pt;font-weight:600;}
 QLabel#Muted{color:@muted;}
 QLabel#Section{color:@muted;font-size:8.5pt;font-weight:600;padding:12px 4px 4px 4px;}
 QLabel#Pill{background:@surface2;border:1px solid @border;border-radius:12px;padding:4px 12px;color:@muted;}
-QFrame#Card{background:@surface;border:1px solid @border;border-radius:14px;}
+QFrame#Card{background:@sf;border:0;border-radius:16px;}
 QFrame#Card QLabel{background:transparent;}
 QLabel#CardTitle{font-size:11pt;font-weight:600;}
 QFrame#Divider{background:@border;border:0;max-height:1px;min-height:1px;}
 QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;}
 QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
-QPlainTextEdit{background:@surface2;border:1px solid @border;border-radius:10px;padding:8px;selection-background-color:@accent;}
-QFrame#ToolCard{background:@surface;border:1px solid @border;border-radius:10px;}
-QFrame#ModelCard{background:@surface;border:1px solid @border;border-radius:12px;}
-QFrame#ModelCard:hover{border-color:@accent;}
-QFrame#ModelCard[rec="true"]{border-color:@accent;background:@accentSoft;}
-QFrame#ModelCard[dim="true"]{background:@surface;}
-QLabel#Tag{border:1px solid @border;border-radius:10px;padding:1px 9px;color:@muted;font-size:8.5pt;}
-QLabel#Tag[kind="ok"]{color:@ok;border-color:@ok;}
-QLabel#Tag[kind="warn"]{color:@warn;border-color:@warn;}
-QLabel#Tag[kind="bad"]{color:@danger;border-color:@danger;}
-QLabel#Tag[kind="rec"]{color:@accent;border-color:@accent;background:@accentSoft;}
+QFrame#Composer QPlainTextEdit:focus{border:0;}
+QPlainTextEdit{background:@fi;border:2px solid transparent;border-radius:12px;padding:8px;selection-background-color:@accent;}
+QPlainTextEdit:focus{border-color:@focus;}
+QFrame#ToolCard{background:@sf;border:0;border-radius:12px;}
+QFrame#ModelCard{background:@sf;border:0;border-radius:16px;}
+QFrame#ModelCard:hover{background:@hv9;}
+QFrame#ModelCard[rec="true"]{background:@recbg;}
+QFrame#ModelCard[rec="true"]:hover{background:@recbg2;}
+QFrame#ModelCard[dim="true"]:hover{background:@sf;}
+QLabel#Tag{background:@tn;border:0;border-radius:10px;padding:2px 10px;color:@muted;font-size:8.5pt;}
+QLabel#Tag[kind="ok"]{color:@ok;background:@okSoft;}
+QLabel#Tag[kind="warn"]{color:@warn;background:@warnSoft;}
+QLabel#Tag[kind="bad"]{color:@danger;background:@badSoft;}
+QLabel#Tag[kind="rec"]{color:@accent;background:@accSoft2;}
 QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
 QFrame#BubbleUser QLabel{color:#ffffff;}
 QFrame#BubbleUser QLabel#Muted{color:rgba(255,255,255,0.75);}
 QLabel#LogoMark{color:@accent;font-size:15pt;}
 QFrame#BubbleAssistant{background:transparent;border:0;}
-QPushButton{background:@surface2;border:1px solid @border;border-radius:9px;padding:7px 14px;color:@text;}
-QPushButton:hover{background:@hover;}
-QPushButton:pressed{background:@border;}
-QPushButton:disabled{color:@muted;background:@surface;}
-QPushButton#Primary{background:@accent;border:0;color:@onAccent;font-weight:600;}
+QPushButton{background:@tn;border:0;border-radius:12px;padding:8px 16px;color:@text;font-weight:500;}
+QPushButton:hover{background:@tn2;}
+QPushButton:pressed{background:@tn2;}
+QPushButton:disabled{color:@muted;background:@tn;}
+QPushButton#Primary{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;}
 QPushButton#Primary:hover{background:@accentHover;}
 QPushButton#Primary:disabled{background:@accentDis;color:@muted;}
 QPushButton#Send{background:@accent;border:0;border-radius:10px;color:@onAccent;font-size:13pt;font-weight:700;padding:0 8px;}
 QPushButton#Send:hover{background:@accentHover;}
-QPushButton#Ghost{background:transparent;border:0;color:@muted;padding:6px 10px;border-radius:8px;}
-QPushButton#Ghost:hover{background:@hover;color:@text;}
-QPushButton#Chip{background:transparent;border:1px solid @border;border-radius:15px;padding:5px 13px;color:@muted;}
-QPushButton#Chip:hover{background:@hover;}
-QPushButton#Chip:checked{background:@accentSoft;border-color:@accent;color:@accent;}
+QPushButton#Ghost{background:@tn;border:0;color:@text;padding:7px 14px;border-radius:12px;font-weight:500;}
+QPushButton#Ghost:hover{background:@tn2;}
+QPushButton#Chip{background:@tn;border:0;border-radius:15px;padding:6px 14px;color:@muted;}
+QPushButton#Chip:hover{background:@tn2;color:@text;}
+QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
 QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:9px;color:@muted;}
 QPushButton#Nav:hover{background:@hover;color:@text;}
 QPushButton#Nav:checked{background:@surface2;color:@text;font-weight:600;}
-QPushButton#Danger{background:transparent;border:1px solid @danger;color:@danger;}
+QPushButton#Danger{background:@tn;border:0;color:@danger;}
 QPushButton#Danger:hover{background:@dangerSoft;}
-QLineEdit,QComboBox{background:@surface2;border:1px solid @border;border-radius:9px;padding:6px 10px;min-height:22px;}
-QLineEdit:focus,QComboBox:focus{border-color:@accent;}
+QLineEdit,QComboBox,QSpinBox{background:@fi;border:2px solid transparent;border-radius:12px;padding:5px 12px;min-height:22px;}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus{border-color:@focus;}
+QComboBox:hover{background:@tn2;}
 QComboBox::drop-down{border:0;width:28px;}
 QComboBox::down-arrow{image:url(@arrow);width:12px;height:12px;}
 QComboBox QAbstractItemView{background:@surface;border:1px solid @border;selection-background-color:@accentSoft;selection-color:@text;outline:0;padding:4px;}
@@ -130,6 +134,28 @@ QTextEdit{background:@surface2;border:1px solid @border;border-radius:8px;}
 
 def build_qss(theme: str, arrow_url: str) -> str:
     colors = dict(PALETTES.get(theme, PALETTES["dark"]), arrow=arrow_url)
+
+    def rgb(color: str) -> tuple[int, int, int]:
+        color = color.lstrip("#")
+        return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+
+    def over(top: str, base: str, alpha: float) -> str:
+        t, b = rgb(top), rgb(base)
+        return "#%02x%02x%02x" % tuple(round(t[i] * alpha + b[i] * (1 - alpha)) for i in range(3))
+
+    def rgba(color: str, alpha: float) -> str:
+        r, g, b = rgb(color)
+        return f"rgba({r},{g},{b},{alpha})"
+
+    # 웹 버전 '일반 모드' 표면 값: 글자색을 배경 위에 5/7/8/9/14% 올린 색
+    text, bg = colors["text"], colors["bg"]
+    colors.update(
+        sf=over(text, bg, 0.05), tn=over(text, bg, 0.08), tn2=over(text, bg, 0.14), fi=over(text, bg, 0.07),
+        hv9=over(text, bg, 0.09), recbg=over(colors["accent"], bg, 0.09), recbg2=over(colors["accent"], bg, 0.14),
+        focus=rgba(colors["accent"], 0.5),
+        okSoft=over(colors["ok"], bg, 0.14), warnSoft=over(colors["warn"], bg, 0.15),
+        badSoft=over(colors["danger"], bg, 0.14), accSoft2=over(colors["accent"], bg, 0.14),
+    )
     css = QSS_TEMPLATE
     for key in sorted(colors, key=len, reverse=True):
         css = css.replace("@" + key, colors[key])
