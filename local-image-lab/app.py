@@ -124,12 +124,30 @@ class GenerateWorker(QThread):
             return
         stamp = time.strftime("%Y%m%d-%H%M%S")
         out = OUTPUTS / f"image-{stamp}-{secrets.randbelow(99999):05d}.png"
-        args = [str(exe), "-m", str(self.model), "-p", self.prompt, "-o", str(out),
-                "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
-                "--cfg-scale", str(self.cfg), "--seed", str(self.seed if self.seed >= 0 else -1)]
-        if self.negative.strip(): args += ["-n", self.negative.strip()]
-        if self.source:
-            args += ["-i", str(self.source), "--strength", str(self.strength)]
+        is_qwen = "qwen-image-2512" in self.model.name.lower()
+        if is_qwen:
+            qwen_dir = MODELS / "qwen"
+            vae = qwen_dir / "qwen_image_vae.safetensors"
+            llm = qwen_dir / "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"
+            missing = [str(p.name) for p in (vae, llm) if not p.is_file()]
+            if missing:
+                self.finished_image.emit(False, "Qwen 모델 구성 파일이 없습니다: " + ", ".join(missing))
+                return
+            if self.source:
+                self.finished_image.emit(False, "현재 동봉 예정인 Qwen-Image-2512는 텍스트→이미지 생성용입니다. 이미지 수정은 SDXL 모델을 선택하세요.")
+                return
+            args = [str(exe), "--diffusion-model", str(self.model), "--vae", str(vae),
+                    "--llm", str(llm), "-p", self.prompt, "-o", str(out),
+                    "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
+                    "--cfg-scale", str(self.cfg), "--sampling-method", "euler", "--flow-shift", "3",
+                    "--offload-to-cpu", "--seed", str(self.seed if self.seed >= 0 else -1)]
+        else:
+            args = [str(exe), "-m", str(self.model), "-p", self.prompt, "-o", str(out),
+                    "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
+                    "--cfg-scale", str(self.cfg), "--seed", str(self.seed if self.seed >= 0 else -1)]
+            if self.negative.strip(): args += ["-n", self.negative.strip()]
+            if self.source:
+                args += ["-r", str(self.source)]
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         try:
@@ -327,8 +345,8 @@ class MainWindow(QMainWindow):
         main.addWidget(splitter, 1)
         layout.addLayout(main, 1)
     def hardware_text(self):
-        vram = f"{this.hardware['vram_gb']:.1f}GB VRAM" if this.hardware.get("vram_gb") else "전용 VRAM 확인 불가"
-        return f"PC 감지: {this.hardware['gpu']} · RAM {this.hardware['ram_gb']:.1f}GB · {vram}"
+        vram = f"{self.hardware['vram_gb']:.1f}GB VRAM" if self.hardware.get("vram_gb") else "전용 VRAM 확인 불가"
+        return f"PC 감지: {self.hardware['gpu']} · RAM {self.hardware['ram_gb']:.1f}GB · {vram}"
     def apply_auto_settings(self):
         profile = recommended_sdxl_settings(self.hardware)
         self.width_box.setCurrentText(str(profile["width"]))
@@ -392,7 +410,15 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "프롬프트 필요", "이미지 설명을 입력하세요.")
             return
         profile = recommended_sdxl_settings(self.hardware)
-        if profile["tier"] == "실행 제한 권고":
+        is_qwen = "qwen-image-2512" in self.model_path.name.lower()
+        if is_qwen and self.hardware.get("vram_gb", 0) < 12 and self.hardware.get("ram_gb", 0) < 32:
+            answer = QMessageBox.warning(self, "Qwen 모델 실행 부담",
+                "Qwen-Image-2512는 약 9GB의 양자화 모델과 텍스트 인코더를 함께 사용합니다. 현재 감지된 메모리에서는 생성이 매우 느리거나 실패할 수 있습니다. 계속할까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        if not is_qwen and profile["tier"] == "실행 제한 권고":
             answer = QMessageBox.warning(self, "하드웨어 성능 부족",
                 "감지된 GPU 메모리와 시스템 RAM이 낮아 이미지 생성이 매우 오래 걸리거나 실패할 수 있습니다.\n현재 설정으로 계속할까요?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
