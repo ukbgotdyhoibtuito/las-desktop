@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, sys, time, secrets, subprocess, threading
+import os, sys, time, secrets, subprocess, threading, platform
 from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QSize
 from PySide6.QtGui import QPixmap, QAction
@@ -37,6 +37,66 @@ def engine_path():
             for exe in folder.rglob("sd.exe"):
                 return exe
     return None
+
+
+def detect_hardware():
+    """Best-effort local hardware inventory; no remote service is used."""
+    info = {"cpu": platform.processor() or platform.machine(), "ram_gb": 0.0,
+            "gpu": "GPU 정보를 확인할 수 없음", "vram_gb": 0.0, "nvidia": False}
+    try:
+        import psutil
+        info["ram_gb"] = round(psutil.virtual_memory().total / (1024 ** 3), 1)
+    except Exception:
+        try:
+            import ctypes
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            mem = MEMORYSTATUSEX()
+            mem.dwLength = ctypes.sizeof(mem)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+                info["ram_gb"] = round(mem.ullTotalPhys / (1024 ** 3), 1)
+        except Exception:
+            pass
+    try:
+        probe = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if probe.returncode == 0 and probe.stdout.strip():
+            parts = [p.strip() for p in probe.stdout.strip().splitlines()[0].split(",", 1)]
+            info["gpu"] = parts[0]
+            info["vram_gb"] = round(float(parts[1]) / 1024, 1) if len(parts) > 1 else 0.0
+            info["nvidia"] = True
+    except Exception:
+        pass
+    if not info["nvidia"] and platform.system() == "Windows":
+        try:
+            probe = subprocess.run(["powershell", "-NoProfile", "-Command",
+                "Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name"],
+                capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if probe.returncode == 0 and probe.stdout.strip():
+                info["gpu"] = probe.stdout.strip().splitlines()[0]
+        except Exception:
+            pass
+    return info
+
+
+def recommended_sdxl_settings(hardware):
+    """Conservative presets to reduce memory pressure on smaller PCs."""
+    vram = hardware.get("vram_gb", 0)
+    ram = hardware.get("ram_gb", 0)
+    if vram >= 12:
+        return {"width": 1024, "height": 1024, "steps": 25, "tier": "고성능 GPU"}
+    if vram >= 8:
+        return {"width": 768, "height": 768, "steps": 20, "tier": "일반 GPU"}
+    if vram >= 6:
+        return {"width": 512, "height": 768, "steps": 18, "tier": "보급형 GPU"}
+    if ram >= 24:
+        return {"width": 512, "height": 512, "steps": 12, "tier": "저메모리 GPU / 제한 모드"}
+    return {"width": 512, "height": 512, "steps": 8, "tier": "실행 제한 권고"}
+
 
 class GenerateWorker(QThread):
     progress = Signal(str)
@@ -107,6 +167,7 @@ class MainWindow(QMainWindow):
         self.source_image = None
         self.current_image = None
         self.model_path = None
+        self.hardware = detect_hardware()
         self.build_ui()
         self.refresh_models()
         self.refresh_library()
@@ -166,6 +227,10 @@ class MainWindow(QMainWindow):
         self.status.setObjectName("Muted")
         header.addWidget(self.status)
         main.addLayout(header)
+        self.hardware_label = QLabel(self.hardware_text())
+        self.hardware_label.setObjectName("Muted")
+        self.hardware_label.setWordWrap(True)
+        main.addWidget(self.hardware_label)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         preview_card = QFrame()
         preview_card.setObjectName("Card")
@@ -245,6 +310,9 @@ class MainWindow(QMainWindow):
         self.log.setObjectName("Muted")
         self.log.setWordWrap(True)
         cv.addWidget(self.log)
+        self.auto_optimize = QPushButton("⚙  PC 사양에 맞게 자동 최적화")
+        self.auto_optimize.clicked.connect(self.apply_auto_settings)
+        cv.addWidget(self.auto_optimize)
         self.generate_btn = QPushButton("이미지 생성")
         self.generate_btn.setObjectName("Primary")
         self.generate_btn.clicked.connect(self.generate)
@@ -258,6 +326,16 @@ class MainWindow(QMainWindow):
         splitter.setSizes([620, 420])
         main.addWidget(splitter, 1)
         layout.addLayout(main, 1)
+    def hardware_text(self):
+        vram = f"{this.hardware['vram_gb']:.1f}GB VRAM" if this.hardware.get("vram_gb") else "전용 VRAM 확인 불가"
+        return f"PC 감지: {this.hardware['gpu']} · RAM {this.hardware['ram_gb']:.1f}GB · {vram}"
+    def apply_auto_settings(self):
+        profile = recommended_sdxl_settings(self.hardware)
+        self.width_box.setCurrentText(str(profile["width"]))
+        self.height_box.setCurrentText(str(profile["height"]))
+        self.steps.setValue(profile["steps"])
+        self.hardware_label.setText(self.hardware_text() + f"\n자동 설정 적용: {profile['tier']} · {profile['width']}×{profile['height']} · {profile['steps']} steps")
+        self.log.setText("PC 사양에 맞는 생성 설정을 적용했습니다.")
     def add_model(self):
         path, _ = QFileDialog.getOpenFileName(self, "모델 파일 선택", str(MODELS), "모델 (*.safetensors *.ckpt *.gguf)")
         if path:
@@ -313,6 +391,14 @@ class MainWindow(QMainWindow):
         if not prompt:
             QMessageBox.information(self, "프롬프트 필요", "이미지 설명을 입력하세요.")
             return
+        profile = recommended_sdxl_settings(self.hardware)
+        if profile["tier"] == "실행 제한 권고":
+            answer = QMessageBox.warning(self, "하드웨어 성능 부족",
+                "감지된 GPU 메모리와 시스템 RAM이 낮아 이미지 생성이 매우 오래 걸리거나 실패할 수 있습니다.\n현재 설정으로 계속할까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.worker = GenerateWorker(self.model_path, prompt, self.negative.text(),
             int(self.width_box.currentText()), int(self.height_box.currentText()),
             self.steps.value(), self.cfg.value(), self.seed.value(), self.source_image, self.strength.value())
