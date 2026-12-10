@@ -299,6 +299,7 @@ TOOL_SPECS = [
     ("workspace_delete_file", "작업공간 내부 파일을 삭제합니다. 사용자 승인이 필요합니다.", {"path": {"type": "string"}}, ["path"]),
     ("workspace_create_directory", "새 폴더를 만듭니다. 사용자 승인이 필요합니다.", {"path": {"type": "string"}}, ["path"]),
     ("workspace_move_file", "작업공간 내부 텍스트 파일을 이동합니다. 사용자 승인이 필요합니다.", {"source": {"type": "string"}, "destination": {"type": "string"}}, ["source", "destination"]),
+    ("image_generate", "로컬 이미지 모델로 그림을 생성해 라이브러리에 저장합니다. 영어 프롬프트가 잘 맞습니다. 실행할 때마다 사용자 승인이 필요합니다. 수 분 걸릴 수 있습니다.", {"prompt": {"type": "string"}, "negative_prompt": {"type": "string"}, "width": {"type": "integer", "description": "256~1024, 기본 512"}, "height": {"type": "integer", "description": "256~1024, 기본 512"}, "steps": {"type": "integer"}}, ["prompt"]),
     ("terminal_run", "작업공간 폴더에서 터미널 명령을 실행합니다. 실행할 때마다 사용자 승인이 필요합니다. 60초 제한.", {"command": {"type": "string"}, "cwd": {"type": "string", "description": "작업공간 안의 상대 폴더. 기본값은 ."}}, ["command"]),
     ("memory_list", "저장된 로컬 에이전트 메모리를 조회합니다.", {"category": {"type": "string"}}, []),
     ("memory_save", "로컬 에이전트 메모리를 저장합니다. 사용자 승인이 필요합니다.", {"category": {"type": "string"}, "content": {"type": "string"}}, ["category", "content"]),
@@ -324,14 +325,14 @@ TOOLS = [
 
 MUTATING_TOOLS = {
     "workspace_create_file", "workspace_write_file", "workspace_delete_file",
-    "workspace_create_directory", "workspace_move_file", "memory_save", "memory_delete", "terminal_run",
+    "workspace_create_directory", "workspace_move_file", "memory_save", "memory_delete", "terminal_run", "image_generate",
 }
 
 TOOL_LABELS = {
     "workspace_list": "폴더 목록 보기", "workspace_read_file": "파일 읽기", "workspace_search": "파일 검색",
     "workspace_create_file": "새 파일 만들기", "workspace_write_file": "파일 수정(덮어쓰기)",
     "workspace_delete_file": "파일 삭제", "workspace_create_directory": "폴더 만들기",
-    "workspace_move_file": "파일 이동", "terminal_run": "터미널 명령 실행",
+    "workspace_move_file": "파일 이동", "terminal_run": "터미널 명령 실행", "image_generate": "이미지 생성",
     "memory_list": "메모리 조회", "memory_save": "메모리 저장", "memory_delete": "메모리 삭제",
 }
 
@@ -341,11 +342,23 @@ def tool_target(name: str, args: dict) -> str:
         return f"{args.get('source', '')} → {args.get('destination', '')}"
     if name == "terminal_run":
         return str(args.get("command", ""))
+    if name == "image_generate":
+        return str(args.get("prompt", ""))[:120]
     if name == "workspace_search":
         return f"\"{args.get('query', '')}\" in {args.get('path') or '.'}"
     if name.startswith("memory_"):
         return str(args.get("content") or args.get("category") or args.get("memory_id") or "")
     return str(args.get("path") or ".")
+
+
+def _image_generate(arguments: dict) -> dict:
+    from imagegen_runtime import generate_image, list_image_models
+    models = sorted(list_image_models(), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not models:
+        return {"error": "받아 둔 이미지 모델이 없습니다. 사용자가 '이미지 생성' 화면에서 모델을 먼저 받아야 합니다."}
+    path = generate_image(arguments["prompt"], models[0], arguments.get("negative_prompt", ""),
+                          arguments.get("width", 512), arguments.get("height", 512), arguments.get("steps"))
+    return {"saved": f"outputs/{path.name}", "model": models[0].name, "note": "라이브러리에서 볼 수 있습니다."}
 
 
 def execute_tool(name: str, arguments: dict) -> dict:
@@ -358,6 +371,7 @@ def execute_tool(name: str, arguments: dict) -> dict:
         "workspace_delete_file": lambda: _delete_file(arguments["path"]),
         "workspace_create_directory": lambda: _create_directory(arguments["path"]),
         "workspace_move_file": lambda: _move_file(arguments["source"], arguments["destination"]),
+        "image_generate": lambda: _image_generate(arguments),
         "terminal_run": lambda: _run_terminal(arguments["command"], arguments.get("cwd", ".")),
         "memory_list": lambda: _list_memory(arguments.get("category", "")),
         "memory_save": lambda: _save_memory(arguments["category"], arguments["content"]),
@@ -392,6 +406,9 @@ def approval_info(name: str, args: dict) -> dict:
         impact = ("명령은 작업공간 폴더에서 시작하지만, 명령 자체는 이 컴퓨터의 다른 파일과 프로그램에도 접근할 수 있습니다. "
                   "내용을 확인하고 허용하세요. (60초 제한)")
         risky = True
+    elif name == "image_generate":
+        detail = "프롬프트: " + str(args.get("prompt", ""))[:600]
+        impact = "GPU/CPU를 수 분간 사용해 이미지를 만들고 앱의 outputs 폴더에 저장합니다."
     elif name.startswith("memory_"):
         impact = "앱 내부 메모리만 바뀝니다."
     return {"label": label, "target": target, "detail": detail, "impact": impact, "risky": risky}
@@ -452,6 +469,7 @@ class AgentWorker(QThread):
             "You may run terminal commands only through the terminal_run tool, which always asks the user first; "
             "explain briefly why a command is needed and prefer file tools when they are enough. "
             "Reading, listing and searching need no approval. "
+            "You can create pictures with image_generate (asks the user first; write the prompt in English). "
             "If the user denies a tool call, do NOT request the same action again and do not try to work around it. "
             "Tell the user what you could not do, then continue with an alternative that needs no permission, "
             "or ask the user how to proceed. "

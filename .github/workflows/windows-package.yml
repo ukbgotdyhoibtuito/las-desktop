@@ -9,6 +9,8 @@ on:
       - "engine_runtime.py"
       - "agent_runtime.py"
       - "vision_runtime.py"
+      - "imagegen_runtime.py"
+      - "scripts/prepare-sd.ps1"
       - "requirements.txt"
       - "scripts/prepare-engine.ps1"
       - ".github/workflows/windows-package.yml"
@@ -36,16 +38,17 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py
+          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py
 
       - name: Build portable desktop application
         run: |
           pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" las_desktop.py
 
-      - name: Bundle llama.cpp CPU and Vulkan runtimes
+      - name: Bundle llama.cpp and stable-diffusion.cpp runtimes
         shell: pwsh
         run: |
           ./scripts/prepare-engine.ps1 -DestinationRoot "dist/Local AI Studio/runtime/llama"
+          ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Local AI Studio/runtime/sd"
           New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
           Copy-Item README.md "dist/Local AI Studio/README.md"
 

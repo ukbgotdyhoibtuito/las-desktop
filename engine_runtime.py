@@ -332,22 +332,25 @@ class ModelDownloadWorker(QThread):
     progress = Signal(int, str)
     completed = Signal(bool, str, str)
 
-    def __init__(self, repo_id: str, filename: str):
+    def __init__(self, repo_id: str, filename: str, dest_dir: Path | None = None,
+                 extensions: tuple[str, ...] = (".gguf",)):
         super().__init__()
         self.repo_id = repo_id.strip()
         self.filename = filename
+        self.dest_dir = dest_dir or MODEL_DIR
+        self.extensions = extensions
         self.cancel_event = threading.Event()
 
     def cancel(self) -> None:
         self.cancel_event.set()
 
     def run(self) -> None:
-        if not valid_repo_id(self.repo_id) or not self.filename.lower().endswith(".gguf"):
-            self.completed.emit(False, "저장소 또는 GGUF 파일 이름이 올바르지 않습니다.", "")
+        if not valid_repo_id(self.repo_id) or not self.filename.lower().endswith(self.extensions):
+            self.completed.emit(False, "저장소 또는 모델 파일 이름이 올바르지 않습니다.", "")
             return
         repo_slug = re.sub(r"[^A-Za-z0-9_.-]+", "__", self.repo_id)
         file_slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(self.filename).name)
-        target = MODEL_DIR / f"{repo_slug}__{file_slug}"
+        target = self.dest_dir / f"{repo_slug}__{file_slug}"
         partial = TEMP_DIR / (target.name + ".part")
         if target.exists() and target.stat().st_size > 0:
             self.completed.emit(True, f"이미 다운로드된 모델입니다: {target.name}", str(target))
@@ -359,7 +362,7 @@ class ModelDownloadWorker(QThread):
         )
         request = urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"})
         try:
-            MODEL_DIR.mkdir(parents=True, exist_ok=True)
+            self.dest_dir.mkdir(parents=True, exist_ok=True)
             TEMP_DIR.mkdir(parents=True, exist_ok=True)
             with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as output:
                 total = int(response.headers.get("Content-Length") or 0)

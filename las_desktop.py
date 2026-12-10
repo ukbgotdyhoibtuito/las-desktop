@@ -25,6 +25,10 @@ from engine_runtime import (
     prepare_storage,
 )
 from agent_runtime import SKIP_DIRECTORIES, TEXT_EXTENSIONS, ApprovalRequest, AgentWorker, WORKSPACE
+from imagegen_runtime import (
+    IMAGE_CATALOG, IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES, OUTPUT_DIR, ImageGenWorker, default_params,
+    engine_available, list_image_models, pick_image_file,
+)
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
@@ -445,6 +449,7 @@ class MainWindow(QMainWindow):
         self.history_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         side.addWidget(self.history_wrap)
         side.addStretch(1)
+        side.addWidget(nav_button("image", "이미지 생성"))
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
         divider = QFrame()
@@ -483,11 +488,13 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         column_layout.addWidget(self.stack, 1)
         self.chat_page_widget = self.chat_page()
+        self.image_page = self.image_screen()
         self.model_page = self.models_page()
         self.settings_page = self.settings_screen()
         self.library_page_widget = self.library_page()
         self.stack.addWidget(self.chat_page_widget)
         self.stack.addWidget(self.library_page_widget)
+        self.stack.addWidget(self.image_page)
         self.stack.addWidget(self.model_page)
         self.stack.addWidget(self.settings_page)
         shell.addWidget(column, 1)
@@ -699,10 +706,11 @@ class MainWindow(QMainWindow):
     def refresh_library(self) -> None:
         image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
         self.lib_images.clear()
-        folder = DATA / "attachments"
         images = []
-        if folder.is_dir():
-            images = [path for path in folder.iterdir() if path.is_file() and path.suffix.lower() in image_suffixes]
+        for folder in (OUTPUT_DIR, DATA / "attachments"):
+            if folder.is_dir():
+                images += [path for path in folder.iterdir() if path.is_file() and path.suffix.lower() in image_suffixes]
+        if images:
             images.sort(key=lambda path: path.stat().st_mtime, reverse=True)
         for path in images[:200]:
             pixmap = QPixmap(str(path))
@@ -909,6 +917,199 @@ class MainWindow(QMainWindow):
         box.addWidget(path)
         return box
 
+    # ---- 이미지 생성 ----
+    def image_screen(self) -> QWidget:
+        from PySide6.QtWidgets import QPlainTextEdit, QProgressBar
+        page, layout = self.page_shell("이미지 생성", "이 컴퓨터의 GPU/CPU로 직접 그립니다. 영어 프롬프트가 잘 맞습니다.", scroll=True)
+        self.img_worker = None
+        self.img_dl = None
+        box, body = self.card("만들기")
+        row = QHBoxLayout()
+        self.img_model = QComboBox()
+        self.img_model.setMinimumWidth(280)
+        row.addWidget(self.img_model, 1)
+        self.img_size = QComboBox()
+        for label, size in (("512 × 512", (512, 512)), ("512 × 768 세로", (512, 768)), ("768 × 512 가로", (768, 512)),
+                            ("768 × 768", (768, 768)), ("1024 × 1024", (1024, 1024))):
+            self.img_size.addItem(label, size)
+        row.addWidget(self.img_size)
+        body.addLayout(row)
+        self.img_prompt = QPlainTextEdit()
+        self.img_prompt.setPlaceholderText("그리고 싶은 장면 (영어 권장). 예: a quiet harbor at dawn, soft light, film photo")
+        self.img_prompt.setFixedHeight(84)
+        body.addWidget(self.img_prompt)
+        self.img_negative = QLineEdit()
+        self.img_negative.setPlaceholderText("빼고 싶은 요소 (선택). 예: blurry, text, watermark")
+        body.addWidget(self.img_negative)
+        row2 = QHBoxLayout()
+        self.img_steps = QLineEdit()
+        self.img_steps.setPlaceholderText("단계 (자동)")
+        self.img_steps.setMaximumWidth(110)
+        self.img_seed = QLineEdit()
+        self.img_seed.setPlaceholderText("시드 (무작위)")
+        self.img_seed.setMaximumWidth(130)
+        row2.addWidget(self.img_steps)
+        row2.addWidget(self.img_seed)
+        row2.addStretch(1)
+        self.img_cancel = QPushButton("취소")
+        self.img_cancel.setObjectName("Ghost")
+        self.img_cancel.setVisible(False)
+        self.img_cancel.clicked.connect(lambda: self.img_worker and self.img_worker.cancel())
+        self.img_go = QPushButton("생성")
+        self.img_go.setObjectName("Primary")
+        self.img_go.clicked.connect(self.image_generate_clicked)
+        row2.addWidget(self.img_cancel)
+        row2.addWidget(self.img_go)
+        body.addLayout(row2)
+        self.img_bar = QProgressBar()
+        self.img_bar.setTextVisible(False)
+        self.img_bar.setFixedHeight(6)
+        self.img_bar.setVisible(False)
+        body.addWidget(self.img_bar)
+        self.img_status = QLabel("")
+        self.img_status.setObjectName("Muted")
+        self.img_status.setWordWrap(True)
+        body.addWidget(self.img_status)
+        self.img_view = QLabel()
+        self.img_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.img_view.setVisible(False)
+        body.addWidget(self.img_view)
+        layout.addWidget(box)
+        box2, body2 = self.card("이미지 모델", "처음 한 번만 받으면 됩니다. 받은 모델은 이 앱 폴더에 저장됩니다.")
+        grid = QHBoxLayout()
+        self.img_dl_buttons = []
+        for entry in IMAGE_CATALOG:
+            button = QPushButton(f"{entry['name']} · 약 {entry['gb']:g} GB 받기")
+            button.setObjectName("Ghost")
+            button.setToolTip(entry["desc"])
+            button.clicked.connect(lambda checked=False, e=entry: self.image_model_download(e["repo"]))
+            grid.addWidget(button)
+            self.img_dl_buttons.append(button)
+        body2.addLayout(grid)
+        repo_row = QHBoxLayout()
+        self.img_repo = QLineEdit()
+        self.img_repo.setPlaceholderText("다른 모델: Hugging Face 주소나 사용자/저장소 (GGUF)")
+        repo_go = QPushButton("받기")
+        repo_go.setObjectName("Ghost")
+        repo_go.clicked.connect(lambda: self.image_model_download(parse_repo_input(self.img_repo.text())))
+        repo_row.addWidget(self.img_repo, 1)
+        repo_row.addWidget(repo_go)
+        body2.addLayout(repo_row)
+        self.img_dl_bar = QProgressBar()
+        self.img_dl_bar.setTextVisible(False)
+        self.img_dl_bar.setFixedHeight(6)
+        self.img_dl_bar.setVisible(False)
+        body2.addWidget(self.img_dl_bar)
+        self.img_dl_text = QLabel("")
+        self.img_dl_text.setObjectName("Muted")
+        self.img_dl_text.setWordWrap(True)
+        body2.addWidget(self.img_dl_text)
+        layout.addWidget(box2)
+        layout.addStretch(1)
+        return page
+
+    def refresh_image_models(self) -> None:
+        current = self.img_model.currentData()
+        self.img_model.clear()
+        for path in list_image_models():
+            self.img_model.addItem(path.name, str(path))
+        if current:
+            index = self.img_model.findData(current)
+            if index >= 0:
+                self.img_model.setCurrentIndex(index)
+        if not self.img_model.count():
+            self.img_model.addItem("모델 없음 · 아래에서 받기", "")
+        if not engine_available():
+            self.img_status.setText("이 빌드에는 이미지 엔진이 들어 있지 않습니다. 새로 빌드한 ZIP을 사용하세요.")
+
+    def image_model_download(self, repo: str) -> None:
+        if not repo:
+            self.img_dl_text.setText("저장소 주소를 확인하세요. 예: 사용자/모델")
+            return
+        if self.img_dl is not None:
+            return
+        self.img_dl_text.setText("파일 목록을 확인하는 중…")
+        self.img_dl_bar.setRange(0, 0)
+        self.img_dl_bar.setVisible(True)
+        self.img_catalog_worker = HuggingFaceCatalogWorker(repo)
+        self.img_catalog_worker.completed.connect(lambda ok, msg, files, r=repo: self.image_catalog_done(r, ok, msg, files))
+        self.img_catalog_worker.start()
+
+    def image_catalog_done(self, repo: str, ok: bool, message: str, files) -> None:
+        chosen = pick_image_file(files) if ok else None
+        if not chosen:
+            self.img_dl_bar.setVisible(False)
+            self.img_dl_text.setText(message if not ok else "받을 수 있는 파일이 없습니다.")
+            return
+        size = chosen.get("size")
+        self.img_dl_text.setText(f"{chosen['name']}" + (f" · {size / 1024 ** 3:.1f} GB" if size else "") + " 받는 중…")
+        self.img_dl = ModelDownloadWorker(repo, chosen["name"], IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES)
+        self.img_dl.progress.connect(self.image_dl_progress)
+        self.img_dl.completed.connect(self.image_dl_finished)
+        self.img_dl.start()
+
+    def image_dl_progress(self, percent: int, message: str) -> None:
+        if percent < 0:
+            self.img_dl_bar.setRange(0, 0)
+        else:
+            self.img_dl_bar.setRange(0, 100)
+            self.img_dl_bar.setValue(percent)
+        self.img_dl_text.setText(message)
+
+    def image_dl_finished(self, ok: bool, message: str, path: str) -> None:
+        self.img_dl = None
+        self.img_dl_bar.setVisible(False)
+        self.img_dl_text.setText(message)
+        self.refresh_image_models()
+        if ok:
+            index = self.img_model.findData(path)
+            if index >= 0:
+                self.img_model.setCurrentIndex(index)
+
+    def image_generate_clicked(self) -> None:
+        model = self.img_model.currentData()
+        prompt = self.img_prompt.toPlainText().strip()
+        if not model:
+            self.img_status.setText("먼저 아래에서 이미지 모델을 받아 주세요.")
+            return
+        if not prompt:
+            self.img_status.setText("프롬프트를 입력하세요.")
+            return
+        width, height = self.img_size.currentData()
+        defaults = default_params(model)
+        steps = int(self.img_steps.text()) if self.img_steps.text().strip().isdigit() else defaults["steps"]
+        seed = self.img_seed.text().strip() or "-1"
+        self.img_go.setEnabled(False)
+        self.img_cancel.setVisible(True)
+        self.img_bar.setRange(0, 0)
+        self.img_bar.setVisible(True)
+        self.img_status.setText("모델을 불러오는 중… (처음엔 오래 걸릴 수 있습니다)")
+        self.img_worker = ImageGenWorker(
+            prompt=prompt, model_path=model, negative=self.img_negative.text(), width=width, height=height,
+            steps=steps, cfg=defaults["cfg"], seed=seed)
+        self.img_worker.progress.connect(self.image_progress)
+        self.img_worker.completed.connect(self.image_finished)
+        self.img_worker.start()
+
+    def image_progress(self, done: int, total: int) -> None:
+        self.img_bar.setRange(0, max(total, 1))
+        self.img_bar.setValue(done)
+        self.img_status.setText(f"그리는 중 · {done}/{total} 단계")
+
+    def image_finished(self, ok: bool, result: str) -> None:
+        self.img_go.setEnabled(True)
+        self.img_cancel.setVisible(False)
+        self.img_bar.setVisible(False)
+        if not ok:
+            self.img_status.setText(result)
+            return
+        pixmap = QPixmap(result)
+        if not pixmap.isNull():
+            self.img_view.setPixmap(pixmap.scaled(
+                640, 640, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self.img_view.setVisible(True)
+        self.img_status.setText(f"저장됨: outputs/{Path(result).name} (라이브러리에서도 볼 수 있습니다)")
+
     def models_page(self) -> QWidget:
         page, layout = self.page_shell("모델 관리", "내 컴퓨터에 맞는 모델을 골라 받고 실행합니다. 받은 모델은 모두 이 컴퓨터 안에서만 실행돼요.", scroll=True)
 
@@ -1091,10 +1292,12 @@ class MainWindow(QMainWindow):
         self.history_anim.start()
 
     def navigate(self, key: str) -> None:
-        pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "models": self.model_page, "settings": self.settings_page}
+        pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
         self.stack.setCurrentWidget(pages[key])
         self.nav_buttons[key].setChecked(True)
-        if key == "models":
+        if key == "image":
+            self.refresh_image_models()
+        elif key == "models":
             self.refresh_models()
         elif key == "library":
             self.refresh_library()
