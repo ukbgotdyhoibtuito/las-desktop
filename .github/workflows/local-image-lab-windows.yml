@@ -52,7 +52,7 @@ jobs:
           $modelUrl = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
           Invoke-WebRequest -Uri $modelUrl -OutFile $model
           if ((Get-Item $model).Length -lt 6000000000) { throw "SDXL checkpoint download incomplete." }
-          Invoke-WebRequest -Uri "https://www.apache.org/licenses/LICENSE-2.0.txt" -OutFile "$package/data/models/SDXL-LICENSE.txt"
+          Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/LICENSE.md" -OutFile "$package/data/models/SDXL-LICENSE.md"
           Invoke-WebRequest -Uri "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/README.md" -OutFile "$package/data/models/SDXL-MODEL-CARD.md"
           Copy-Item "local-image-lab/README.md" "$package/README.md"
           Compress-Archive -Path "$package/*" -DestinationPath "Local-Image-Lab-App-SDXL.zip" -CompressionLevel Optimal
