@@ -158,7 +158,10 @@ class GenerateWorker(QThread):
                     "--llm", str(llm), "-p", self.prompt, "-o", str(out),
                     "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
                     "--cfg-scale", str(self.cfg), "--sampling-method", "euler", "--flow-shift", "3",
-                    "--offload-to-cpu", "--seed", str(self.seed if self.seed >= 0 else -1)]
+                    "--seed", str(self.seed if self.seed >= 0 else -1)]
+            qwen_hardware = detect_hardware()
+            if qwen_hardware.get("vram_gb", 0) < 20:
+                args.append("--offload-to-cpu")
         else:
             args = [str(exe), "-m", str(self.model), "-p", self.prompt, "-o", str(out),
                     "-W", str(self.width), "-H", str(self.height), "--steps", str(self.steps),
@@ -400,6 +403,10 @@ class MainWindow(QMainWindow):
     def model_changed(self):
         value = self.model_combo.currentData()
         self.model_path = Path(value) if value else None
+        if hasattr(self, "cfg"):
+            self.cfg.setValue(2.5 if self.model_path and "qwen-image-2512" in self.model_path.name.lower() else 6.0)
+        if hasattr(self, "hardware_label"):
+            self.apply_auto_settings()
     def choose_source(self):
         path, _ = QFileDialog.getOpenFileName(self, "수정할 이미지 선택", str(OUTPUTS), "이미지 (*.png *.jpg *.jpeg *.webp)")
         if path:
