@@ -2300,14 +2300,24 @@ class MainWindow(QMainWindow):
         if not ok or phrase != "DELETE":
             return
         self.stop_chat()
-        if self.worker and self.worker.isRunning():
-            self.worker.wait(3000)
+        if self.download_worker and self.download_worker.isRunning():
+            self.download_worker.cancel()
+        background = (
+            self.worker, self.download_worker, self.catalog_worker,
+            self.search_worker, self.engine_worker, self.bench_worker,
+            self.hardware_worker, getattr(self, "img_worker", None),
+            getattr(self, "img_dl", None), getattr(self, "agent_worker", None),
+        )
+        still_running = [worker for worker in background if worker is not None and worker.isRunning()]
+        if still_running:
+            QMessageBox.information(
+                self, "앱 데이터 초기화",
+                "백그라운드 작업이 아직 실행 중입니다. 작업이 끝난 뒤 다시 초기화해 주세요.\n"
+                "실행 중인 작업이 있는 상태에서는 앱 데이터를 삭제하지 않습니다.",
+            )
+            return
         if self.capture_overlay is not None:
             self.capture_overlay.close()
-        if self.catalog_worker and self.catalog_worker.isRunning():
-            self.catalog_worker.wait(1000)
-        if self.engine_worker and self.engine_worker.isRunning():
-            self.engine_worker.wait(1000)
         self.engine.stop()
         self.db.close()
         try:
