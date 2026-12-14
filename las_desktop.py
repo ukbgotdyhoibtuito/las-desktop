@@ -158,6 +158,22 @@ QToolTip{background:@surface2;color:@text;border:1px solid @border;padding:5px 8
 QDialog,QMessageBox{background:@surface;}
 QMessageBox QPushButton{min-width:86px;}
 QTextEdit{background:@surface2;border:1px solid @border;border-radius:8px;}
+
+/* Native desktop recreation of the web app's visual system */
+QWidget#Root,QWidget#Page,QWidget#Messages{background:@bg;}
+QFrame#Card,QFrame#ModelCard,QFrame#ToolCard{border-radius:12px;}
+QFrame#Card{background:@surface;border:1px solid @border;}
+QLabel#CardTitle{font-size:11pt;font-weight:600;}
+QPushButton#Primary{border-radius:8px;padding:9px 16px;}
+QPushButton#Ghost,QPushButton#Chip{border-radius:8px;}
+QPushButton#Chip{padding:5px 14px;}
+QLineEdit,QComboBox,QSpinBox,QPlainTextEdit{border-radius:8px;}
+QFrame#Composer{border-radius:24px;}
+QLabel#Title{font-size:16pt;font-weight:700;}
+QLabel#PageTitle{font-size:14pt;font-weight:650;}
+QPushButton#Nav{border-radius:8px;padding:9px 12px;}
+QListWidget::item{border-radius:8px;padding:7px 10px;}
+QScrollBar:vertical{width:9px;margin:2px;}
 """
 
 
@@ -594,16 +610,16 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("Page")
         outer = QHBoxLayout(page)
-        outer.setContentsMargins(24, 0, 24, 0)
+        outer.setContentsMargins(20, 0, 20, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(820)
+        column.setMaximumWidth(880)
         self.chat_column = column
         outer.addWidget(column, 100)
         outer.addStretch(1)
         layout = QVBoxLayout(column)
-        layout.setContentsMargins(0, 10, 0, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 12, 0, 12)
+        layout.setSpacing(12)
         self.chat_layout = layout
 
         self.chat_header = QWidget()
@@ -959,15 +975,15 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("Page")
         outer = QHBoxLayout(page)
-        outer.setContentsMargins(24, 0, 24, 0)
+        outer.setContentsMargins(20, 0, 20, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(860)
+        column.setMaximumWidth(880)
         outer.addWidget(column, 100)
         outer.addStretch(1)
         layout = QVBoxLayout(column)
-        layout.setContentsMargins(0, 24, 0, 22)
-        layout.setSpacing(14)
+        layout.setContentsMargins(0, 20, 0, 20)
+        layout.setSpacing(12)
         heading = QLabel(title)
         heading.setObjectName("Title")
         layout.addWidget(heading)
@@ -994,7 +1010,7 @@ class MainWindow(QMainWindow):
         frame = QFrame()
         frame.setObjectName("Card")
         box = QVBoxLayout(frame)
-        box.setContentsMargins(20, 16, 20, 18)
+        box.setContentsMargins(16, 16, 16, 16)
         box.setSpacing(10)
         head = QLabel(title)
         head.setObjectName("CardTitle")
