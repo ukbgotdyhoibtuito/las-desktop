@@ -35,14 +35,14 @@ from vision_runtime import ScreenCaptureOverlay, import_image
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
 PALETTES = {
     "dark": dict(
-        bg="#111318", side="#191c22", surface="#191c22", surface2="#21252d", hover="#292e38",
-        border="#2b303a", text="#e6e9ef", muted="#9099a8", accent="#6b8cff", accentHover="#839eff",
-        accentDis="#38477f", accentSoft="rgba(107,140,255,0.16)", onAccent="#ffffff", userbg="#4d6fe6",
+        bg="#141413", side="#1b1b19", surface="#1e1e1c", surface2="#242422", hover="#2a2a27",
+        border="#302f2c", text="#ececea", muted="#9a9a94", accent="#6b8cff", accentHover="#839eff",
+        accentDis="#3b4b83", accentSoft="rgba(107,140,255,0.14)", onAccent="#ffffff", userbg="#2f5bea",
         ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
     "light": dict(
-        bg="#f4f6f9", side="#ffffff", surface="#ffffff", surface2="#edf0f5", hover="#e5e9f0",
-        border="#dde2ea", text="#1b1e24", muted="#6b7280", accent="#2f5bea", accentHover="#2549cb",
+        bg="#f6f6f4", side="#fbfbf9", surface="#ffffff", surface2="#f1f1ee", hover="#ededE9",
+        border="#e3e3df", text="#1c1c1a", muted="#74746f", accent="#2f5bea", accentHover="#2549cb",
         accentDis="#a9b9f2", accentSoft="rgba(47,91,234,0.12)", onAccent="#ffffff", userbg="#2f5bea",
         ok="#1f8a4c", warn="#b7791f", danger="#c0392b", dangerSoft="rgba(192,57,43,0.10)",
     ),
@@ -53,7 +53,7 @@ QSS_TEMPLATE = """
 QWidget{color:@text;}
 QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background:@bg;}
 QLabel{background:transparent;}
-QFrame#Sidebar{background:@side;border:1px solid @border;border-radius:16px;}
+QFrame#Sidebar{background:@side;border:1px solid @border;border-radius:14px;}
 QFrame#HistoryWrap{background:transparent;border:0;}
 QFrame#Top{background:@bg;border:0;}
 QLabel#Logo{background:@accent;color:@onAccent;border-radius:9px;font-size:14pt;}
@@ -63,17 +63,17 @@ QLabel#PageTitle{font-size:13pt;font-weight:600;}
 QLabel#Muted{color:@muted;}
 QLabel#Section{color:@muted;font-size:8.5pt;font-weight:600;padding:12px 4px 4px 4px;}
 QLabel#Pill{background:@tn;border:0;border-radius:12px;padding:8px 14px;color:@muted;}
-QFrame#Card{background:@sf;border:0;border-radius:16px;}
+QFrame#Card{background:@sf;border:1px solid @border;border-radius:12px;}
 QFrame#Card QLabel{background:transparent;}
 QLabel#CardTitle{font-size:11pt;font-weight:600;}
 QFrame#Divider{background:@border;border:0;max-height:1px;min-height:1px;}
-QFrame#Composer{background:@surface;border:1px solid @border;border-radius:18px;}
+QFrame#Composer{background:@surface;border:1px solid @border;border-radius:24px;}
 QFrame#Composer QPlainTextEdit{background:transparent;border:0;padding:2px 4px;selection-background-color:@accent;}
 QFrame#Composer QPlainTextEdit:focus{border:0;}
 QPlainTextEdit{background:@fi;border:2px solid transparent;border-radius:12px;padding:8px;selection-background-color:@accent;}
 QPlainTextEdit:focus{border-color:@focus;}
-QFrame#ToolCard{background:@sf;border:0;border-radius:12px;}
-QFrame#ModelCard{background:@sf;border:0;border-radius:16px;}
+QFrame#ToolCard{background:@sf;border:1px solid @border;border-radius:10px;}
+QFrame#ModelCard{background:@sf;border:1px solid @border;border-radius:12px;}
 QFrame#ModelCard:hover{background:@hv9;}
 QFrame#ModelCard[rec="true"]{background:@recbg;}
 QFrame#ModelCard[rec="true"]:hover{background:@recbg2;}
@@ -83,16 +83,16 @@ QLabel#Tag[kind="ok"]{color:@ok;background:@okSoft;}
 QLabel#Tag[kind="warn"]{color:@warn;background:@warnSoft;}
 QLabel#Tag[kind="bad"]{color:@danger;background:@badSoft;}
 QLabel#Tag[kind="rec"]{color:@accent;background:@accSoft2;}
-QFrame#BubbleUser{background:@userbg;border:0;border-radius:16px;}
+QFrame#BubbleUser{background:@userbg;border:0;border-radius:18px 18px 4px 18px;}
 QFrame#BubbleUser QLabel{color:#ffffff;}
 QFrame#BubbleUser QLabel#Muted{color:rgba(255,255,255,0.75);}
 QLabel#LogoMark{color:@accent;font-size:15pt;}
 QFrame#BubbleAssistant{background:transparent;border:0;}
-QPushButton{background:@tn;border:0;border-radius:12px;padding:8px 16px;color:@text;font-weight:500;}
+QPushButton{background:@tn;border:1px solid @border;border-radius:9px;padding:8px 14px;color:@text;font-weight:500;}
 QPushButton:hover{background:@tn2;}
 QPushButton:pressed{background:@tn2;}
 QPushButton:disabled{color:@muted;background:@tn;}
-QPushButton#Primary{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;}
+QPushButton#Primary{background:@accent;border:0;border-radius:9px;color:@onAccent;font-weight:600;}
 QPushButton#Primary:hover{background:@accentHover;}
 QPushButton#Primary:disabled{background:@accentDis;color:@muted;}
 QFrame#Composer QPushButton#Quiet,QFrame#Composer QPushButton#Chip{border-radius:17px;padding:0 14px;}
@@ -105,7 +105,7 @@ QPushButton#Quiet:hover{background:@tn;color:@text;}
 QPushButton#Chip{background:@tn;border:0;border-radius:12px;padding:7px 14px;color:@muted;}
 QPushButton#Chip:hover{background:@tn2;color:@text;}
 QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
-QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:9px;color:@muted;}
+QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:8px;color:@muted;}
 QPushButton#Nav:hover{background:@hover;color:@text;}
 QPushButton#Nav:checked{background:@surface2;color:@text;font-weight:600;}
 QPushButton#Danger{background:@tn;border:0;color:@danger;}
@@ -449,17 +449,17 @@ class MainWindow(QMainWindow):
         shell.setSpacing(0)
 
         side_holder = QWidget()
-        side_holder.setFixedWidth(272)
+        side_holder.setFixedWidth(252)
         holder_layout = QVBoxLayout(side_holder)
         holder_layout.setContentsMargins(14, 14, 12, 14)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
         shadow = QGraphicsDropShadowEffect(self.sidebar)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 2)
-        shadow.setColor(QColor(0, 0, 0, 80))
+        shadow.setBlurRadius(0)
+        shadow.setOffset(0, 0)
+        shadow.setColor(QColor(0, 0, 0, 0))
         self.sidebar_shadow = shadow
-        self.sidebar.setGraphicsEffect(shadow)
+        self.sidebar.setGraphicsEffect(None)
         holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
         side.setContentsMargins(12, 16, 12, 12)
@@ -568,7 +568,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(24, 0, 24, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(860)
+        column.setMaximumWidth(760)
         self.chat_column = column
         outer.addWidget(column, 100)
         outer.addStretch(1)
@@ -1405,8 +1405,8 @@ class MainWindow(QMainWindow):
     def apply_theme(self) -> None:
         if hasattr(self, "sidebar_shadow"):
             light = self.theme == "light"
-            self.sidebar_shadow.setBlurRadius(20 if light else 24)
-            self.sidebar_shadow.setColor(QColor(30, 40, 60, 26) if light else QColor(0, 0, 0, 80))
+            self.sidebar_shadow.setBlurRadius(0)
+            self.sidebar_shadow.setColor(QColor(0, 0, 0, 0))
         app = QApplication.instance()
         app.setStyle("Fusion")
         theme = self.theme if self.theme in PALETTES else "dark"
