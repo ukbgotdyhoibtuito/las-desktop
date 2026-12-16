@@ -22,10 +22,11 @@ def draw_brand_pixmap(size: int = 256) -> QPixmap:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor(BRAND_BG))
     painter.drawRoundedRect(4 * k, 4 * k, 120 * k, 120 * k, 28 * k, 28 * k)
-    pen = QPen(QColor(BRAND_FG), 10 * k)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    # 실제 ✳ 글리프처럼 끝이 평평하고 가는 선 (작은 크기에서도 보이도록 최소 두께 1.6px)
+    pen = QPen(QColor(BRAND_FG), max(5.5 * k, 1.6))
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     painter.setPen(pen)
-    center, radius = 64 * k, 34 * k
+    center, radius = 64 * k, 37 * k
     for i in range(4):  # 8갈래: 0°, 45°, 90°, 135° 선 4개
         angle = math.radians(i * 45)
         dx, dy = radius * math.cos(angle), radius * math.sin(angle)
