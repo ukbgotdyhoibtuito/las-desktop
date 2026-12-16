@@ -42,7 +42,7 @@ jobs:
 
       - name: Build portable desktop application
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" las_desktop.py
+          pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico las_desktop.py
 
       - name: Bundle llama.cpp and stable-diffusion.cpp runtimes
         shell: pwsh

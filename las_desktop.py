@@ -30,6 +30,7 @@ from imagegen_runtime import (
     IMAGE_CATALOG, IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES, OUTPUT_DIR, ImageGenWorker, default_params,
     engine_available, list_image_models, pick_image_file,
 )
+from app_icon import make_brand_icon
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
@@ -278,21 +279,8 @@ def style_title_bar(window: QWidget, theme: str) -> None:
 
 
 def make_app_icon(theme: str) -> QIcon:
-    colors = PALETTES[theme]
-    pixmap = QPixmap(128, 128)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(colors["accent"]))
-    painter.drawRoundedRect(4, 4, 120, 120, 28, 28)
-    font = painter.font()
-    font.setPixelSize(86)
-    painter.setFont(font)
-    painter.setPen(QColor(colors["onAccent"]))
-    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "✳")
-    painter.end()
-    return QIcon(pixmap)
+    # 테마와 상관없이 항상 같은 브랜드 아이콘(파란 배경 + 흰 ✳). 그림은 app_icon.py 에 있다.
+    return make_brand_icon()
 
 
 WELCOME_PHRASES = (
