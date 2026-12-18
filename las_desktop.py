@@ -978,6 +978,9 @@ class MainWindow(QMainWindow):
         self.lib_images.setWrapping(grid)
         self.lib_images.setWordWrap(grid)
         self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
+        for index in range(self.lib_images.count()):
+            item = self.lib_images.item(index)
+            item.setSizeHint(QSize(184, 166) if grid else QSize(0, 58))
         self.lib_images.doItemsLayout()
 
     def refresh_library(self) -> None:
@@ -1392,8 +1395,18 @@ class MainWindow(QMainWindow):
 
     def save_generated_image(self) -> None:
         path = getattr(self, "img_result_path", None)
-        if path and path.is_file():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        if not path or not path.is_file():
+            return
+        target, _ = QFileDialog.getSaveFileName(
+            self, "이미지 저장", "Local-AI-Studio.png", "PNG 이미지 (*.png)"
+        )
+        if target:
+            if not target.lower().endswith(".png"):
+                target += ".png"
+            try:
+                shutil.copy2(path, target)
+            except OSError as exc:
+                QMessageBox.warning(self, "저장 실패", str(exc))
 
     def refresh_image_models(self) -> None:
         current = self.img_model.currentData()
@@ -1847,6 +1860,8 @@ class MainWindow(QMainWindow):
     def refresh_models(self) -> None:
         local_models = list_local_models()
         local_projectors = list_local_projectors()
+        if hasattr(self, "model_summary"):
+            self.model_summary.setText(f"설치된 대화 모델 {len(local_models)}개")
         previous = self.model
         selected_projector = self.projector_box.currentData() if hasattr(self, "projector_box") else ""
         self.model_list.clear()
