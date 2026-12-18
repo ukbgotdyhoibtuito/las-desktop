@@ -50,40 +50,6 @@ PALETTES = {
 }
 
 QSS_TEMPLATE = 
-/* Web page layouts translated to native Qt */
-QFrame#SettingsRail{background:@surface;border:1px solid @border;border-radius:16px;}
-QPushButton#SettingsNav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
-QPushButton#SettingsNav:hover{background:@tn;color:@text;}
-QPushButton#SettingsNav:checked{background:@tn2;color:@text;font-weight:600;}
-QPushButton#ViewToggle{background:@tn;border:0;border-radius:10px;padding:0;color:@muted;font-size:13pt;}
-QPushButton#ViewToggle:checked{background:@surface2;color:@text;}
-QFrame#Card{border-radius:16px;padding:0;}
-QFrame#Composer{border-radius:28px;}
-QPushButton#Nav{border-radius:12px;}
-QPushButton#Primary{border-radius:12px;}
-QPushButton#Ghost,QPushButton#Quiet{border-radius:12px;}
-QPushButton#Chip{border-radius:99px;}
-QLineEdit,QComboBox,QSpinBox{border-radius:12px;min-height:26px;}
-QPlainTextEdit{border-radius:12px;}
-QFrame#Card QLabel#Muted{line-height:1.5;}
-QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
-QListWidget#LibraryGrid::item{background:@surface;border:1px solid @border;border-radius:16px;padding:8px;color:@text;}
-QListWidget#LibraryGrid::item:hover{border:1px solid @accent;background:@surface;}
-QListWidget#LibraryGrid::item:selected{border:2px solid @accent;background:@surface;}
-QListWidget#LibraryFiles{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
-QPlainTextEdit#LibraryPreview{background:@surface;border:1px solid @border;border-radius:14px;padding:12px;}
-QListWidget#ImageGallery{background:transparent;border:0;padding:2px;}
-QListWidget#ImageGallery::item{background:@surface;border:1px solid @border;border-radius:12px;padding:5px;}
-QListWidget#ImageGallery::item:selected{border:2px solid @accent;}
-QLabel#ImageResult{background:@sf;border:1px solid @border;border-radius:14px;padding:12px;min-height:300px;}
-QFrame#ModelCard{border-radius:16px;padding:2px;}
-QFrame#ModelCard[rec="true"]{border:1px solid @accent;}
-QFrame#ToolCard{border-radius:14px;}
-QListWidget#InstalledModels{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
-QListWidget#InstalledModels::item{padding:12px;border-radius:10px;}
-QScrollArea{background:transparent;}
-QLabel#Title{font-size:17pt;font-weight:700;}
-QLabel#PageTitle{font-size:13pt;font-weight:650;}
 """
 * { font-family:'Pretendard','Pretendard Variable','Segoe UI','Malgun Gothic','Noto Sans KR',sans-serif; font-size:10pt; }
 QWidget{color:@text;}
@@ -253,6 +219,40 @@ QPushButton{border-radius:12px;}
 QListWidget::item{border-radius:12px;padding:8px 10px;}
 QScrollBar:vertical{width:8px;margin:2px;background:transparent;}
 QScrollBar::handle:vertical{background:@border;border-radius:4px;min-height:28px;}
+/* Web page layouts translated to native Qt */
+QFrame#SettingsRail{background:@surface;border:1px solid @border;border-radius:16px;}
+QPushButton#SettingsNav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
+QPushButton#SettingsNav:hover{background:@tn;color:@text;}
+QPushButton#SettingsNav:checked{background:@tn2;color:@text;font-weight:600;}
+QPushButton#ViewToggle{background:@tn;border:0;border-radius:10px;padding:0;color:@muted;font-size:13pt;}
+QPushButton#ViewToggle:checked{background:@surface2;color:@text;}
+QFrame#Card{border-radius:16px;padding:0;}
+QFrame#Composer{border-radius:28px;}
+QPushButton#Nav{border-radius:12px;}
+QPushButton#Primary{border-radius:12px;}
+QPushButton#Ghost,QPushButton#Quiet{border-radius:12px;}
+QPushButton#Chip{border-radius:99px;}
+QLineEdit,QComboBox,QSpinBox{border-radius:12px;min-height:26px;}
+QPlainTextEdit{border-radius:12px;}
+QFrame#Card QLabel#Muted{line-height:1.5;}
+QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
+QListWidget#LibraryGrid::item{background:@surface;border:1px solid @border;border-radius:16px;padding:8px;color:@text;}
+QListWidget#LibraryGrid::item:hover{border:1px solid @accent;background:@surface;}
+QListWidget#LibraryGrid::item:selected{border:2px solid @accent;background:@surface;}
+QListWidget#LibraryFiles{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
+QPlainTextEdit#LibraryPreview{background:@surface;border:1px solid @border;border-radius:14px;padding:12px;}
+QListWidget#ImageGallery{background:transparent;border:0;padding:2px;}
+QListWidget#ImageGallery::item{background:@surface;border:1px solid @border;border-radius:12px;padding:5px;}
+QListWidget#ImageGallery::item:selected{border:2px solid @accent;}
+QLabel#ImageResult{background:@sf;border:1px solid @border;border-radius:14px;padding:12px;min-height:300px;}
+QFrame#ModelCard{border-radius:16px;padding:2px;}
+QFrame#ModelCard[rec="true"]{border:1px solid @accent;}
+QFrame#ToolCard{border-radius:14px;}
+QListWidget#InstalledModels{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
+QListWidget#InstalledModels::item{padding:12px;border-radius:10px;}
+QScrollArea{background:transparent;}
+QLabel#Title{font-size:17pt;font-weight:700;}
+QLabel#PageTitle{font-size:13pt;font-weight:650;}
 """
 
 
