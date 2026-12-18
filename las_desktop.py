@@ -36,14 +36,14 @@ from vision_runtime import ScreenCaptureOverlay, import_image
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
 PALETTES = {
     "dark": dict(
-        bg="#141413", side="#1b1b19", surface="#1e1e1c", surface2="#242422", hover="#2a2a27",
-        border="#302f2c", text="#ececea", muted="#9a9a94", accent="#6b8cff", accentHover="#839eff",
-        accentDis="#3b4b83", accentSoft="rgba(107,140,255,0.14)", onAccent="#ffffff", userbg="#2f5bea",
+        bg="#121316", side="#1a1c20", surface="#1a1c20", surface2="#202227", hover="#292c32",
+        border="#2a2d33", text="#e8e9ec", muted="#9096a0", accent="#4d6ff0", accentHover="#6683f4",
+        accentDis="#394d9b", accentSoft="rgba(77,111,240,0.14)", onAccent="#ffffff", userbg="#4d6ff0",
         ok="#4cc17f", warn="#e0a33c", danger="#ef6b5b", dangerSoft="rgba(239,107,91,0.14)",
     ),
     "light": dict(
-        bg="#f6f6f4", side="#fbfbf9", surface="#ffffff", surface2="#f1f1ee", hover="#ededE9",
-        border="#e3e3df", text="#1c1c1a", muted="#74746f", accent="#2f5bea", accentHover="#2549cb",
+        bg="#f5f6f8", side="#ffffff", surface="#ffffff", surface2="#f0f1f4", hover="#e9ebef",
+        border="#e3e5ea", text="#1a1d23", muted="#6b7280", accent="#2f5bea", accentHover="#2549cb",
         accentDis="#a9b9f2", accentSoft="rgba(47,91,234,0.12)", onAccent="#ffffff", userbg="#2f5bea",
         ok="#1f8a4c", warn="#b7791f", danger="#c0392b", dangerSoft="rgba(192,57,43,0.10)",
     ),
@@ -175,6 +175,49 @@ QLabel#PageTitle{font-size:14pt;font-weight:650;}
 QPushButton#Nav{border-radius:8px;padding:9px 12px;}
 QListWidget::item{border-radius:8px;padding:7px 10px;}
 QScrollBar:vertical{width:9px;margin:2px;}
+
+/* Web Local AI Studio agent UI — final Qt mapping */
+QWidget#Root,QWidget#Page,QWidget#Messages,QStackedWidget{background:@bg;}
+QFrame#Sidebar{background:@surface;border:1px solid @border;border-radius:18px;}
+QFrame#ChatTop{background:transparent;border:0;}
+QFrame#Composer{background:@surface;border:1px solid @border;border-radius:28px;}
+QFrame#Card,QFrame#ModelCard{background:@surface;border:1px solid @border;border-radius:16px;}
+QFrame#ToolCard{background:@sf;border:1px solid @border;border-radius:14px;}
+QPushButton#Nav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
+QPushButton#Nav:hover{background:@tn;color:@text;}
+QPushButton#Nav:checked{background:@tn2;color:@text;font-weight:600;}
+QPushButton#NewChat{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;text-align:center;padding:9px 14px;}
+QPushButton#Primary{background:@accent;border:0;border-radius:12px;color:@onAccent;font-weight:600;padding:9px 16px;}
+QPushButton#Ghost,QPushButton#Quiet{border-radius:12px;}
+QPushButton#Chip{background:@tn;border:0;border-radius:99px;padding:6px 13px;color:@muted;}
+QPushButton#Chip:checked{background:@accSoft2;color:@accent;}
+QPushButton#Attach{background:@bg;border:1px solid @border;border-radius:50%;padding:0;font-size:17pt;}
+QPushButton#Attach:hover{background:@tn2;}
+QPushButton#Send{background:@accent;border:0;border-radius:19px;color:@onAccent;font-size:16pt;font-weight:700;padding:0;}
+QFrame#Composer QPlainTextEdit{background:transparent;border:0;border-radius:0;padding:8px 4px;selection-background-color:@accent;}
+QFrame#Composer QPlainTextEdit:focus{border:0;}
+QLineEdit,QComboBox,QSpinBox{background:@fi;border:1px solid transparent;border-radius:12px;padding:7px 12px;min-height:24px;}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus{border-color:@focus;}
+QPlainTextEdit{background:@fi;border:1px solid transparent;border-radius:12px;padding:8px;selection-background-color:@accent;}
+QPlainTextEdit:focus{border-color:@focus;}
+QListWidget#History{background:transparent;border:0;}
+QListWidget#History::item{padding:8px 10px;border-radius:12px;color:@muted;}
+QListWidget#History::item:hover{background:@tn;color:@text;}
+QListWidget#History::item:selected{background:@tn2;color:@text;}
+QFrame#BubbleUser{background:@userbg;border:0;border-radius:20px 20px 6px 20px;}
+QFrame#BubbleAssistant{background:transparent;border:0;}
+QLabel#Brand{font-size:13pt;font-weight:700;}
+QLabel#LogoMark{font-size:15pt;color:@accent;}
+QLabel#Title{font-size:18pt;font-weight:700;}
+QLabel#PageTitle{font-size:13pt;font-weight:650;}
+QLabel#CardTitle{font-size:11pt;font-weight:650;}
+QLabel#Pill{background:transparent;border:0;border-radius:99px;padding:4px 8px;color:@muted;}
+QLabel#Tag{border-radius:99px;padding:2px 9px;}
+QFrame#Divider{background:@border;max-height:1px;min-height:1px;}
+QPushButton{border-radius:12px;}
+QListWidget::item{border-radius:12px;padding:8px 10px;}
+QScrollBar:vertical{width:8px;margin:2px;background:transparent;}
+QScrollBar::handle:vertical{background:@border;border-radius:4px;min-height:28px;}
 """
 
 
@@ -477,19 +520,27 @@ class MainWindow(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
 
+        # 웹 에이전트 화면의 268px 플로팅 사이드바를 Qt 카드로 재구현
         side_holder = QWidget()
-        side_holder.setFixedWidth(246)
+        side_holder.setFixedWidth(292)
         holder_layout = QVBoxLayout(side_holder)
-        holder_layout.setContentsMargins(20, 16, 10, 16)
+        holder_layout.setContentsMargins(12, 12, 12, 12)
+        holder_layout.setSpacing(0)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
         self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
+        shadow = QGraphicsDropShadowEffect(self.sidebar)
+        shadow.setBlurRadius(32)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 34))
+        self.sidebar.setGraphicsEffect(shadow)
         holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(0, 2, 8, 2)
+        side.setContentsMargins(12, 12, 12, 12)
         side.setSpacing(5)
+
         brand_row = QHBoxLayout()
-        brand_row.setContentsMargins(8, 0, 4, 0)
+        brand_row.setContentsMargins(4, 2, 4, 8)
         brand_row.setSpacing(7)
         mark = QLabel("✳")
         mark.setObjectName("LogoMark")
@@ -498,7 +549,7 @@ class MainWindow(QMainWindow):
         brand.setObjectName("Brand")
         brand_row.addWidget(brand, 1)
         side.addLayout(brand_row)
-        side.addSpacing(10)
+
         self.nav_buttons = {}
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
@@ -520,16 +571,17 @@ class MainWindow(QMainWindow):
         new_chat_side.setMinimumHeight(40)
         new_chat_side.clicked.connect(lambda checked=False: self.new_chat())
         side.addWidget(new_chat_side)
+        side.addSpacing(4)
         side.addWidget(nav_button("chat", "채팅", lambda checked=False: self.chat_nav_clicked()))
+
         self.history_wrap = QFrame()
         self.history_wrap.setObjectName("HistoryWrap")
         self.history_wrap.setMaximumHeight(0)
         wrap_layout = QVBoxLayout(self.history_wrap)
-        wrap_layout.setContentsMargins(4, 2, 0, 4)
+        wrap_layout.setContentsMargins(2, 2, 2, 4)
         self.history_search = QLineEdit()
-        self.history_search.setPlaceholderText("대화 검색…")
+        self.history_search.setPlaceholderText("대화 검색")
         self.history_search.setClearButtonEnabled(True)
-        self.history_search.setToolTip("대화 제목으로 검색")
         self.history_search.textChanged.connect(self.refresh_chats)
         wrap_layout.addWidget(self.history_search)
         self.history = QListWidget()
@@ -542,46 +594,26 @@ class MainWindow(QMainWindow):
         self.history_anim.setDuration(220)
         self.history_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         side.addWidget(self.history_wrap, 1)
-        side.addStretch(1)
+
         side.addWidget(nav_button("image", "이미지 생성"))
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
+        side.addStretch(1)
         divider = QFrame()
         divider.setObjectName("Divider")
-        side.addSpacing(7)
         side.addWidget(divider)
-        side.addSpacing(7)
+        side.addSpacing(6)
         side.addWidget(nav_button("settings", "설정"))
         self.nav_buttons["chat"].setChecked(True)
         shell.addWidget(side_holder)
 
         column = QWidget()
         column_layout = QVBoxLayout(column)
-        column_layout.setContentsMargins(8, 12, 20, 12)
+        column_layout.setContentsMargins(0, 12, 12, 12)
         column_layout.setSpacing(0)
-        top = QFrame()
-        top.setObjectName("Top")
-        top_row = QHBoxLayout(top)
-        top_row.setContentsMargins(16, 6, 16, 10)
-        top_row.setSpacing(10)
-        self.model_box = QComboBox()
-        self.model_box.setMinimumWidth(220)
-        self.model_box.setMaximumWidth(320)
-        self.model_box.setToolTip("사용할 모델")
-        self.model_box.setPlaceholderText("모델 없음 · 모델 관리에서 받기")
-        self.model_box.currentTextChanged.connect(self.set_model)
-        top_row.addWidget(self.model_box)
-        self.status = StatusPill("○ 모델 미선택")
-        top_row.addWidget(self.status)
-        top_row.addStretch(1)
-        new_chat = QPushButton("＋  새 채팅")
-        new_chat.setCursor(Qt.CursorShape.PointingHandCursor)
-        new_chat.clicked.connect(lambda checked=False: self.new_chat())
-        top_row.addWidget(new_chat)
-        column_layout.addWidget(top)
-
         self.stack = QStackedWidget()
         column_layout.addWidget(self.stack, 1)
+
         self.chat_page_widget = self.chat_page()
         self.image_page = self.image_screen()
         self.model_page = self.models_page()
@@ -598,17 +630,36 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("Page")
         outer = QHBoxLayout(page)
-        outer.setContentsMargins(20, 0, 20, 0)
+        outer.setContentsMargins(22, 0, 22, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(880)
+        column.setMaximumWidth(820)
         self.chat_column = column
         outer.addWidget(column, 100)
         outer.addStretch(1)
+
         layout = QVBoxLayout(column)
-        layout.setContentsMargins(0, 12, 0, 12)
-        layout.setSpacing(12)
+        layout.setContentsMargins(0, 8, 0, 12)
+        layout.setSpacing(8)
         self.chat_layout = layout
+
+        # 웹 버전 상단 모델 선택 행
+        top = QFrame()
+        top.setObjectName("ChatTop")
+        top_row = QHBoxLayout(top)
+        top_row.setContentsMargins(2, 2, 2, 6)
+        top_row.setSpacing(8)
+        self.model_box = QComboBox()
+        self.model_box.setMinimumWidth(190)
+        self.model_box.setMaximumWidth(300)
+        self.model_box.setToolTip("대화 모델 바꾸기")
+        self.model_box.setPlaceholderText("모델 선택")
+        self.model_box.currentTextChanged.connect(self.set_model)
+        top_row.addWidget(self.model_box)
+        self.status = StatusPill("○ 모델 미선택")
+        top_row.addWidget(self.status)
+        top_row.addStretch(1)
+        layout.addWidget(top)
 
         self.chat_header = QWidget()
         header = QHBoxLayout(self.chat_header)
@@ -622,11 +673,10 @@ class MainWindow(QMainWindow):
         delete.clicked.connect(self.delete_chat)
         header.addWidget(delete)
         layout.addWidget(self.chat_header)
-        layout.addStretch(0)
 
         self.welcome_box = QWidget()
         welcome = QVBoxLayout(self.welcome_box)
-        welcome.setContentsMargins(0, 0, 0, 14)
+        welcome.setContentsMargins(0, 0, 0, 12)
         welcome.setSpacing(8)
         logo_row = QHBoxLayout()
         logo_row.setSpacing(8)
@@ -659,7 +709,7 @@ class MainWindow(QMainWindow):
         self.message_root = QWidget()
         self.message_root.setObjectName("Messages")
         self.messages = QVBoxLayout(self.message_root)
-        self.messages.setContentsMargins(0, 6, 8, 6)
+        self.messages.setContentsMargins(0, 8, 8, 8)
         self.messages.setSpacing(20)
         self.messages.addStretch(1)
         self.scroll.setWidget(self.message_root)
@@ -668,62 +718,74 @@ class MainWindow(QMainWindow):
         composer = QFrame()
         composer.setObjectName("Composer")
         composer_layout = QVBoxLayout(composer)
-        composer_layout.setContentsMargins(16, 10, 10, 9)
-        composer_layout.setSpacing(6)
+        composer_layout.setContentsMargins(10, 8, 8, 8)
+        composer_layout.setSpacing(4)
+
+        input_row = QHBoxLayout()
+        input_row.setSpacing(7)
+        self.attach_button = QPushButton("＋")
+        self.attach_button.setObjectName("Attach")
+        self.attach_button.setToolTip("이미지·텍스트·코드 파일 첨부")
+        self.attach_button.setFixedSize(38, 38)
+        self.attach_button.clicked.connect(self.attach_image)
+        input_row.addWidget(self.attach_button)
+
         self.input = QPlainTextEdit()
         self.input.setPlaceholderText("메시지를 입력하세요")
+        self.input.setMinimumHeight(38)
+        self.input.setMaximumHeight(150)
         self.input.setFixedHeight(40)
         self.input.installEventFilter(self)
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_chat_shortcut)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_input_shortcut)
         QShortcut(QKeySequence("Escape"), self, activated=self.escape_shortcut)
         self.input.textChanged.connect(self.fit_input_height)
-        composer_layout.addWidget(self.input)
+        input_row.addWidget(self.input, 1)
+
+        self.send = QPushButton("↑")
+        self.send.setObjectName("Send")
+        self.send.setFixedSize(38, 38)
+        self.send.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.send.clicked.connect(self.send_message)
+        input_row.addWidget(self.send)
+        composer_layout.addLayout(input_row)
 
         tools = QHBoxLayout()
-        tools.setSpacing(2)
-        self.attach_button = QPushButton("＋")
-        self.attach_button.setObjectName("Quiet")
-        self.attach_button.setToolTip("파일 첨부 (이미지, 텍스트·코드 파일)")
-        self.attach_button.setFixedHeight(34)
-        self.attach_button.clicked.connect(self.attach_image)
-        tools.addWidget(self.attach_button)
-        self.capture_button = QPushButton("화면 영역 캡처")
+        tools.setSpacing(6)
+        self.capture_button = QPushButton("화면 캡처")
         self.capture_button.setObjectName("Quiet")
+        self.capture_button.setFixedHeight(30)
+        self.capture_button.setToolTip("화면에서 영역을 선택해 이미지로 첨부")
         self.capture_button.clicked.connect(self.capture_screen)
-        self.capture_button.setFixedHeight(34)
         tools.addWidget(self.capture_button)
+
         self.attachment_info = QLabel("")
         self.attachment_info.setObjectName("Muted")
         self.attachment_info.hide()
-        tools.addSpacing(6)
         tools.addWidget(self.attachment_info)
-        self.clear_attachments_button = QPushButton("✕ 비우기")
-        self.clear_attachments_button.setObjectName("Ghost")
+
+        self.clear_attachments_button = QPushButton("비우기")
+        self.clear_attachments_button.setObjectName("Quiet")
         self.clear_attachments_button.clicked.connect(self.clear_pending_attachments)
         self.clear_attachments_button.hide()
         tools.addWidget(self.clear_attachments_button)
-        for button in (self.attach_button, self.capture_button, self.clear_attachments_button):
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+
         tools.addStretch(1)
         self.agent_mode = QPushButton("에이전트 모드")
         self.agent_mode.setObjectName("Chip")
         self.agent_mode.setCheckable(True)
-        self.agent_mode.setFixedHeight(34)
+        self.agent_mode.setFixedHeight(30)
         self.agent_mode.setCursor(Qt.CursorShape.PointingHandCursor)
         self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
         tools.addWidget(self.agent_mode)
-        tools.addSpacing(6)
-        self.send = QPushButton("↑")
-        self.send.setObjectName("Send")
-        self.send.setFixedHeight(34)
-        self.send.setFixedWidth(34)
-        self.send.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.send.clicked.connect(self.send_message)
-        tools.addWidget(self.send)
         composer_layout.addLayout(tools)
         layout.addWidget(composer)
-        layout.addStretch(0)
+
+        self.disclaimer = QLabel("Local AI Studio의 AI도 실수할 수 있어요. 중요한 내용은 꼭 확인해 주세요.")
+        self.disclaimer.setObjectName("Muted")
+        self.disclaimer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.disclaimer)
+
         self.set_empty_chat(True)
         return page
 
@@ -733,10 +795,12 @@ class MainWindow(QMainWindow):
         self.welcome_box.setVisible(empty)
         self.scroll.setVisible(not empty)
         self.chat_header.setVisible(not empty)
-        self.chat_column.setMaximumWidth(760 if empty else 900)
-        layout.setStretch(1, 2 if empty else 0)
-        layout.setStretch(layout.count() - 1, 3 if empty else 0)
-        layout.setStretch(layout.indexOf(self.scroll), 0 if empty else 1)
+        self.chat_column.setMaximumWidth(820)
+        # top bar는 항상 위에 두고, 환영 영역의 위·아래 여백으로 중앙 정렬
+        layout.setStretch(layout.indexOf(self.chat_header) + 1, 2 if empty else 0)
+        layout.setStretch(layout.indexOf(self.welcome_box), 0)
+        layout.setStretch(layout.indexOf(self.scroll), 1 if not empty else 0)
+        layout.setStretch(layout.count() - 1, 2 if empty else 0)
 
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
@@ -963,15 +1027,15 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("Page")
         outer = QHBoxLayout(page)
-        outer.setContentsMargins(20, 0, 20, 0)
+        outer.setContentsMargins(26, 0, 26, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(880)
+        column.setMaximumWidth(1100)
         outer.addWidget(column, 100)
         outer.addStretch(1)
         layout = QVBoxLayout(column)
-        layout.setContentsMargins(0, 20, 0, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(0, 18, 0, 18)
+        layout.setSpacing(14)
         heading = QLabel(title)
         heading.setObjectName("Title")
         layout.addWidget(heading)
