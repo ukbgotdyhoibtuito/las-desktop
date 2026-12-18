@@ -49,8 +49,7 @@ PALETTES = {
     ),
 }
 
-QSS_TEMPLATE = 
-"""
+QSS_TEMPLATE = """
 * { font-family:'Pretendard','Pretendard Variable','Segoe UI','Malgun Gothic','Noto Sans KR',sans-serif; font-size:10pt; }
 QWidget{color:@text;}
 QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background:@bg;}
