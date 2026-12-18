@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap,
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap,
                            QShortcut)
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
@@ -678,6 +678,7 @@ class MainWindow(QMainWindow):
         welcome = QVBoxLayout(self.welcome_box)
         welcome.setContentsMargins(0, 0, 0, 12)
         welcome.setSpacing(8)
+        welcome.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo_row = QHBoxLayout()
         logo_row.setSpacing(8)
         logo_row.addStretch(1)
@@ -796,11 +797,9 @@ class MainWindow(QMainWindow):
         self.scroll.setVisible(not empty)
         self.chat_header.setVisible(not empty)
         self.chat_column.setMaximumWidth(820)
-        # top bar는 항상 위에 두고, 환영 영역의 위·아래 여백으로 중앙 정렬
-        layout.setStretch(layout.indexOf(self.chat_header) + 1, 2 if empty else 0)
-        layout.setStretch(layout.indexOf(self.welcome_box), 0)
+        # 빈 화면에서는 환영 영역이 남은 높이를 차지하고, 내부 콘텐츠는 중앙에 정렬
+        layout.setStretch(layout.indexOf(self.welcome_box), 1 if empty else 0)
         layout.setStretch(layout.indexOf(self.scroll), 1 if not empty else 0)
-        layout.setStretch(layout.count() - 1, 2 if empty else 0)
 
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
@@ -1537,6 +1536,7 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
+        app.setFont(QFont("Pretendard", 10))
         self.setWindowIcon(make_app_icon(theme))
         style_title_bar(self, theme)
 
