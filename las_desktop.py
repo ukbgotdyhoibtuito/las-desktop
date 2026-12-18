@@ -49,8 +49,43 @@ PALETTES = {
     ),
 }
 
-QSS_TEMPLATE = """
-* { font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif; font-size:10pt; }
+QSS_TEMPLATE = 
+/* Web page layouts translated to native Qt */
+QFrame#SettingsRail{background:@surface;border:1px solid @border;border-radius:16px;}
+QPushButton#SettingsNav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
+QPushButton#SettingsNav:hover{background:@tn;color:@text;}
+QPushButton#SettingsNav:checked{background:@tn2;color:@text;font-weight:600;}
+QPushButton#ViewToggle{background:@tn;border:0;border-radius:10px;padding:0;color:@muted;font-size:13pt;}
+QPushButton#ViewToggle:checked{background:@surface2;color:@text;}
+QFrame#Card{border-radius:16px;padding:0;}
+QFrame#Composer{border-radius:28px;}
+QPushButton#Nav{border-radius:12px;}
+QPushButton#Primary{border-radius:12px;}
+QPushButton#Ghost,QPushButton#Quiet{border-radius:12px;}
+QPushButton#Chip{border-radius:99px;}
+QLineEdit,QComboBox,QSpinBox{border-radius:12px;min-height:26px;}
+QPlainTextEdit{border-radius:12px;}
+QFrame#Card QLabel#Muted{line-height:1.5;}
+QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
+QListWidget#LibraryGrid::item{background:@surface;border:1px solid @border;border-radius:16px;padding:8px;color:@text;}
+QListWidget#LibraryGrid::item:hover{border:1px solid @accent;background:@surface;}
+QListWidget#LibraryGrid::item:selected{border:2px solid @accent;background:@surface;}
+QListWidget#LibraryFiles{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
+QPlainTextEdit#LibraryPreview{background:@surface;border:1px solid @border;border-radius:14px;padding:12px;}
+QListWidget#ImageGallery{background:transparent;border:0;padding:2px;}
+QListWidget#ImageGallery::item{background:@surface;border:1px solid @border;border-radius:12px;padding:5px;}
+QListWidget#ImageGallery::item:selected{border:2px solid @accent;}
+QLabel#ImageResult{background:@sf;border:1px solid @border;border-radius:14px;padding:12px;min-height:300px;}
+QFrame#ModelCard{border-radius:16px;padding:2px;}
+QFrame#ModelCard[rec="true"]{border:1px solid @accent;}
+QFrame#ToolCard{border-radius:14px;}
+QListWidget#InstalledModels{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
+QListWidget#InstalledModels::item{padding:12px;border-radius:10px;}
+QScrollArea{background:transparent;}
+QLabel#Title{font-size:17pt;font-weight:700;}
+QLabel#PageTitle{font-size:13pt;font-weight:650;}
+"""
+* { font-family:'Pretendard','Pretendard Variable','Segoe UI','Malgun Gothic','Noto Sans KR',sans-serif; font-size:10pt; }
 QWidget{color:@text;}
 QMainWindow,QWidget#Root,QStackedWidget,QWidget#Page,QWidget#Messages{background:@bg;}
 QLabel{background:transparent;}
@@ -529,11 +564,11 @@ class MainWindow(QMainWindow):
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
         self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
-        shadow = QGraphicsDropShadowEffect(self.sidebar)
-        shadow.setBlurRadius(32)
-        shadow.setOffset(0, 10)
-        shadow.setColor(QColor(0, 0, 0, 34))
-        self.sidebar.setGraphicsEffect(shadow)
+        self.sidebar_shadow = QGraphicsDropShadowEffect(self.sidebar)
+        self.sidebar_shadow.setBlurRadius(32)
+        self.sidebar_shadow.setOffset(0, 10)
+        self.sidebar_shadow.setColor(QColor(0, 0, 0, 34))
+        self.sidebar.setGraphicsEffect(self.sidebar_shadow)
         holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
         side.setContentsMargins(12, 12, 12, 12)
@@ -810,9 +845,53 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
 
     def library_page(self) -> QWidget:
-        page, layout = self.page_shell("라이브러리", "대화에 올린 이미지와 에이전트 작업공간의 파일을 한곳에서 봅니다.")
-        tabs = QHBoxLayout()
-        tabs.setSpacing(8)
+        page = QWidget()
+        page.setObjectName("Page")
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(26, 18, 26, 18)
+        outer.setSpacing(12)
+
+        content = QWidget()
+        content.setMaximumWidth(1100)
+        outer.addStretch(1)
+        outer.addWidget(content, 100)
+        outer.addStretch(1)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(12)
+
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        title = QLabel("라이브러리")
+        title.setObjectName("Title")
+        header.addWidget(title)
+        header.addStretch(1)
+        self.lib_search = QLineEdit()
+        self.lib_search.setPlaceholderText("라이브러리 검색")
+        self.lib_search.setClearButtonEnabled(True)
+        self.lib_search.setFixedSize(240, 38)
+        self.lib_search.textChanged.connect(self.filter_library)
+        header.addWidget(self.lib_search)
+
+        self.lib_view_group = QButtonGroup(self)
+        self.lib_view_group.setExclusive(True)
+        self.lib_view_grid = QPushButton("▦")
+        self.lib_view_grid.setToolTip("격자 보기")
+        self.lib_view_list = QPushButton("☰")
+        self.lib_view_list.setToolTip("목록 보기")
+        for button in (self.lib_view_grid, self.lib_view_list):
+            button.setObjectName("ViewToggle")
+            button.setCheckable(True)
+            button.setFixedSize(36, 36)
+            self.lib_view_group.addButton(button)
+            header.addWidget(button)
+        self.lib_view_grid.setChecked(True)
+        self.lib_view_grid.clicked.connect(lambda: self.set_library_view("grid"))
+        self.lib_view_list.clicked.connect(lambda: self.set_library_view("list"))
+        root.addLayout(header)
+
+        tab_row = QHBoxLayout()
+        tab_row.setSpacing(5)
         self.lib_group = QButtonGroup(self)
         self.lib_group.setExclusive(True)
         self.lib_tabs = []
@@ -824,51 +903,82 @@ class MainWindow(QMainWindow):
             chip.clicked.connect(lambda checked=False, i=index: self.lib_stack.setCurrentIndex(i))
             self.lib_group.addButton(chip)
             self.lib_tabs.append(chip)
-            tabs.addWidget(chip)
+            tab_row.addWidget(chip)
         self.lib_tabs[0].setChecked(True)
-        tabs.addStretch(1)
+        tab_row.addStretch(1)
         self.lib_count = QLabel("")
         self.lib_count.setObjectName("Muted")
-        tabs.addWidget(self.lib_count)
+        tab_row.addWidget(self.lib_count)
         refresh = QPushButton("새로고침")
+        refresh.setObjectName("Quiet")
         refresh.clicked.connect(lambda checked=False: self.refresh_library())
-        tabs.addWidget(refresh)
+        tab_row.addWidget(refresh)
         open_folder = QPushButton("폴더 열기")
+        open_folder.setObjectName("Quiet")
         open_folder.clicked.connect(lambda checked=False: self.open_library_folder())
-        tabs.addWidget(open_folder)
-        layout.addLayout(tabs)
+        tab_row.addWidget(open_folder)
+        root.addLayout(tab_row)
 
         self.lib_stack = QStackedWidget()
-        image_card, image_box = self.card("이미지", "더블클릭하면 기본 이미지 뷰어로 열려요. 첨부·화면 캡처 이미지가 모여 있어요.")
         self.lib_images = QListWidget()
+        self.lib_images.setObjectName("LibraryGrid")
         self.lib_images.setViewMode(QListWidget.ViewMode.IconMode)
-        self.lib_images.setIconSize(QSize(150, 110))
+        self.lib_images.setIconSize(QSize(156, 116))
+        self.lib_images.setGridSize(QSize(184, 166))
         self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.lib_images.setMovement(QListWidget.Movement.Static)
-        self.lib_images.setSpacing(8)
+        self.lib_images.setSpacing(10)
         self.lib_images.setWordWrap(True)
+        self.lib_images.setUniformItemSizes(True)
         self.lib_images.itemDoubleClicked.connect(self.open_library_item)
-        image_box.addWidget(self.lib_images, 1)
-        self.lib_stack.addWidget(image_card)
+        self.lib_stack.addWidget(self.lib_images)
 
-        file_card, file_box = self.card("작업공간 파일", "에이전트가 읽고 쓰는 앱 내부 작업공간입니다. 오른쪽에서 내용을 미리 볼 수 있어요.")
-        file_row = QHBoxLayout()
-        file_row.setSpacing(10)
+        file_panel = QWidget()
+        file_layout = QHBoxLayout(file_panel)
+        file_layout.setContentsMargins(0, 0, 0, 0)
+        file_layout.setSpacing(12)
         self.lib_files = QListWidget()
+        self.lib_files.setObjectName("LibraryFiles")
         self.lib_files.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
         self.lib_files.itemDoubleClicked.connect(self.open_workspace_file)
-        file_row.addWidget(self.lib_files, 2)
+        file_layout.addWidget(self.lib_files, 2)
         self.lib_preview = QPlainTextEdit()
+        self.lib_preview.setObjectName("LibraryPreview")
         self.lib_preview.setReadOnly(True)
-        self.lib_preview.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
-        self.lib_preview.setPlaceholderText("왼쪽에서 파일을 고르면 내용이 보여요.")
-        file_row.addWidget(self.lib_preview, 3)
-        file_box.addLayout(file_row, 1)
-        self.lib_stack.addWidget(file_card)
-        layout.addWidget(self.lib_stack, 1)
+        self.lib_preview.setPlaceholderText("파일을 선택하면 미리보기가 표시됩니다.")
+        file_layout.addWidget(self.lib_preview, 3)
+        self.lib_stack.addWidget(file_panel)
+        root.addWidget(self.lib_stack, 1)
+
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
+
+    def filter_library(self) -> None:
+        query = self.lib_search.text().strip().casefold() if hasattr(self, "lib_search") else ""
+        for listing in (getattr(self, "lib_images", None), getattr(self, "lib_files", None)):
+            if listing is None:
+                continue
+            for index in range(listing.count()):
+                item = listing.item(index)
+                item.setHidden(bool(query) and query not in item.text().casefold())
+
+    def set_library_view(self, mode: str) -> None:
+        if not hasattr(self, "lib_images"):
+            return
+        grid = mode == "grid"
+        self.lib_view_grid.setChecked(grid)
+        self.lib_view_list.setChecked(not grid)
+        self.lib_images.setViewMode(
+            QListWidget.ViewMode.IconMode if grid else QListWidget.ViewMode.ListMode
+        )
+        self.lib_images.setIconSize(QSize(156, 116) if grid else QSize(42, 42))
+        self.lib_images.setGridSize(QSize(184, 166) if grid else QSize())
+        self.lib_images.setSpacing(10 if grid else 3)
+        self.lib_images.setWrapping(grid)
+        self.lib_images.setWordWrap(grid)
+        self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.lib_images.doItemsLayout()
 
     def refresh_library(self) -> None:
         image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
@@ -904,6 +1014,8 @@ class MainWindow(QMainWindow):
         for relative in sorted(files)[:500]:
             self.lib_files.addItem(relative)
         self.lib_count.setText(f"이미지 {len(images)}개 · 파일 {len(files)}개")
+        self.filter_library()
+        self.set_library_view("grid")
 
     def preview_library_file(self, item) -> None:
         if item is None:
@@ -1122,94 +1234,166 @@ class MainWindow(QMainWindow):
 
     # ---- 이미지 생성 ----
     def image_screen(self) -> QWidget:
-        from PySide6.QtWidgets import QPlainTextEdit, QProgressBar
-        page, layout = self.page_shell("이미지 생성", "이 컴퓨터의 GPU/CPU로 직접 그립니다. 영어 프롬프트가 잘 맞습니다.", scroll=True)
+        page, layout = self.page_shell("이미지 생성", "", scroll=True)
         self.img_worker = None
         self.img_dl = None
-        box, body = self.card("만들기")
-        row = QHBoxLayout()
-        self.img_model = QComboBox()
-        self.img_model.setMinimumWidth(280)
-        row.addWidget(self.img_model, 1)
-        self.img_size = QComboBox()
-        for label, size in (("512 × 512", (512, 512)), ("512 × 768 세로", (512, 768)), ("768 × 512 가로", (768, 512)),
-                            ("768 × 768", (768, 768)), ("1024 × 1024", (1024, 1024))):
-            self.img_size.addItem(label, size)
-        row.addWidget(self.img_size)
-        body.addLayout(row)
+
+        workspace = QGridLayout()
+        workspace.setContentsMargins(0, 0, 0, 0)
+        workspace.setHorizontalSpacing(12)
+        workspace.setVerticalSpacing(12)
+        workspace.setColumnStretch(0, 5)
+        workspace.setColumnStretch(1, 6)
+
+        prompt_card, prompt_box = self.card("프롬프트")
         self.img_prompt = QPlainTextEdit()
-        self.img_prompt.setPlaceholderText("그리고 싶은 장면 (영어 권장). 예: a quiet harbor at dawn, soft light, film photo")
-        self.img_prompt.setFixedHeight(84)
-        body.addWidget(self.img_prompt)
+        self.img_prompt.setPlaceholderText("만들 이미지를 영어로 설명하세요. 예: a cute baby fox in a forest, watercolor")
+        self.img_prompt.setMinimumHeight(112)
+        self.img_prompt.setMaximumHeight(180)
+        prompt_box.addWidget(self.img_prompt)
+
+        controls = QHBoxLayout()
+        self.img_model = QComboBox()
+        self.img_model.setMinimumWidth(180)
+        controls.addWidget(self.img_model, 1)
+        self.img_size = QComboBox()
+        for label, size in (("512 × 512", (512, 512)), ("512 × 768 세로", (512, 768)),
+                            ("768 × 512 가로", (768, 512)), ("768 × 768", (768, 768)),
+                            ("1024 × 1024", (1024, 1024))):
+            self.img_size.addItem(label, size)
+        self.img_size.setFixedWidth(150)
+        controls.addWidget(self.img_size)
+        prompt_box.addLayout(controls)
+
         self.img_negative = QLineEdit()
-        self.img_negative.setPlaceholderText("빼고 싶은 요소 (선택). 예: blurry, text, watermark")
-        body.addWidget(self.img_negative)
-        row2 = QHBoxLayout()
+        self.img_negative.setPlaceholderText("제외할 요소 (선택)")
+        prompt_box.addWidget(self.img_negative)
+
+        advanced = QHBoxLayout()
         self.img_steps = QLineEdit()
-        self.img_steps.setPlaceholderText("단계 (자동)")
+        self.img_steps.setPlaceholderText("단계 자동")
         self.img_steps.setMaximumWidth(110)
         self.img_seed = QLineEdit()
-        self.img_seed.setPlaceholderText("시드 (무작위)")
+        self.img_seed.setPlaceholderText("시드 무작위")
         self.img_seed.setMaximumWidth(130)
-        row2.addWidget(self.img_steps)
-        row2.addWidget(self.img_seed)
-        row2.addStretch(1)
+        advanced.addWidget(self.img_steps)
+        advanced.addWidget(self.img_seed)
+        advanced.addStretch(1)
         self.img_cancel = QPushButton("취소")
         self.img_cancel.setObjectName("Ghost")
         self.img_cancel.setVisible(False)
         self.img_cancel.clicked.connect(lambda: self.img_worker and self.img_worker.cancel())
-        self.img_go = QPushButton("생성")
+        self.img_go = QPushButton("이미지 생성")
         self.img_go.setObjectName("Primary")
         self.img_go.clicked.connect(self.image_generate_clicked)
-        row2.addWidget(self.img_cancel)
-        row2.addWidget(self.img_go)
-        body.addLayout(row2)
+        advanced.addWidget(self.img_cancel)
+        advanced.addWidget(self.img_go)
+        prompt_box.addLayout(advanced)
         self.img_bar = QProgressBar()
         self.img_bar.setTextVisible(False)
-        self.img_bar.setFixedHeight(6)
+        self.img_bar.setFixedHeight(5)
         self.img_bar.setVisible(False)
-        body.addWidget(self.img_bar)
+        prompt_box.addWidget(self.img_bar)
         self.img_status = QLabel("")
         self.img_status.setObjectName("Muted")
         self.img_status.setWordWrap(True)
-        body.addWidget(self.img_status)
-        self.img_view = QLabel()
+        prompt_box.addWidget(self.img_status)
+        workspace.addWidget(prompt_card, 0, 0)
+
+        result_card, result_box = self.card("생성 결과")
+        self.img_view = QLabel("생성된 이미지가 여기에 표시됩니다")
+        self.img_view.setObjectName("ImageResult")
         self.img_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.img_view.setVisible(False)
-        body.addWidget(self.img_view)
-        layout.addWidget(box)
-        box2, body2 = self.card("이미지 모델", "처음 한 번만 받으면 됩니다. 받은 모델은 이 앱 폴더에 저장됩니다.")
-        grid = QHBoxLayout()
-        self.img_dl_buttons = []
+        self.img_view.setMinimumHeight(320)
+        self.img_view.setWordWrap(True)
+        result_box.addWidget(self.img_view, 1)
+        self.img_result_save = QPushButton("PNG 저장")
+        self.img_result_save.setObjectName("Ghost")
+        self.img_result_save.setEnabled(False)
+        self.img_result_save.clicked.connect(self.save_generated_image)
+        result_box.addWidget(self.img_result_save, 0, Qt.AlignmentFlag.AlignRight)
+        workspace.addWidget(result_card, 0, 1, 2, 1)
+
+        history_card, history_box = self.card("이전 이미지")
+        self.img_gallery = QListWidget()
+        self.img_gallery.setObjectName("ImageGallery")
+        self.img_gallery.setViewMode(QListWidget.ViewMode.IconMode)
+        self.img_gallery.setIconSize(QSize(92, 76))
+        self.img_gallery.setGridSize(QSize(112, 104))
+        self.img_gallery.setMaximumHeight(132)
+        self.img_gallery.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.img_gallery.setMovement(QListWidget.Movement.Static)
+        self.img_gallery.itemClicked.connect(self.open_generated_image)
+        history_box.addWidget(self.img_gallery)
+        workspace.addWidget(history_card, 1, 0)
+
+        model_card, model_box = self.card("이미지 모델")
+        model_row = QHBoxLayout()
         for entry in IMAGE_CATALOG:
-            button = QPushButton(f"{entry['name']} · 약 {entry['gb']:g} GB 받기")
+            button = QPushButton(f"{entry['name']} · 약 {entry['gb']:g} GB")
             button.setObjectName("Ghost")
             button.setToolTip(entry["desc"])
             button.clicked.connect(lambda checked=False, e=entry: self.image_model_download(e["repo"]))
-            grid.addWidget(button)
-            self.img_dl_buttons.append(button)
-        body2.addLayout(grid)
+            model_row.addWidget(button)
+        model_box.addLayout(model_row)
         repo_row = QHBoxLayout()
         self.img_repo = QLineEdit()
-        self.img_repo.setPlaceholderText("다른 모델: Hugging Face 주소나 사용자/저장소 (GGUF)")
+        self.img_repo.setPlaceholderText("Hugging Face 모델 저장소 주소 또는 사용자/저장소")
         repo_go = QPushButton("받기")
-        repo_go.setObjectName("Ghost")
+        repo_go.setObjectName("Primary")
         repo_go.clicked.connect(lambda: self.image_model_download(parse_repo_input(self.img_repo.text())))
         repo_row.addWidget(self.img_repo, 1)
         repo_row.addWidget(repo_go)
-        body2.addLayout(repo_row)
+        model_box.addLayout(repo_row)
         self.img_dl_bar = QProgressBar()
         self.img_dl_bar.setTextVisible(False)
-        self.img_dl_bar.setFixedHeight(6)
+        self.img_dl_bar.setFixedHeight(5)
         self.img_dl_bar.setVisible(False)
-        body2.addWidget(self.img_dl_bar)
+        model_box.addWidget(self.img_dl_bar)
         self.img_dl_text = QLabel("")
         self.img_dl_text.setObjectName("Muted")
-        self.img_dl_text.setWordWrap(True)
-        body2.addWidget(self.img_dl_text)
-        layout.addWidget(box2)
-        layout.addStretch(1)
+        model_box.addWidget(self.img_dl_text)
+        workspace.addWidget(model_card, 2, 0, 1, 2)
+
+        layout.addLayout(workspace)
+        self.refresh_image_history()
         return page
+
+    def refresh_image_history(self) -> None:
+        if not hasattr(self, "img_gallery"):
+            return
+        self.img_gallery.clear()
+        if not OUTPUT_DIR.is_dir():
+            return
+        files = sorted(
+            (x for x in OUTPUT_DIR.iterdir() if x.is_file() and x.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}),
+            key=lambda x: x.stat().st_mtime,
+            reverse=True,
+        )[:24]
+        for path in files:
+            pixmap = QPixmap(str(path))
+            item = QListWidgetItem()
+            item.setText(path.stem[:22])
+            item.setToolTip("생성 이미지")
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            if not pixmap.isNull():
+                item.setIcon(QIcon(pixmap.scaled(92, 76, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+            self.img_gallery.addItem(item)
+
+    def open_generated_image(self, item: QListWidgetItem) -> None:
+        path = item.data(Qt.ItemDataRole.UserRole)
+        if not path:
+            return
+        pixmap = QPixmap(path)
+        if not pixmap.isNull():
+            self.img_view.setPixmap(pixmap.scaled(640, 640, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self.img_result_save.setEnabled(True)
+            self.img_result_path = Path(path)
+
+    def save_generated_image(self) -> None:
+        path = getattr(self, "img_result_path", None)
+        if path and path.is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def refresh_image_models(self) -> None:
         current = self.img_model.currentData()
@@ -1311,36 +1495,121 @@ class MainWindow(QMainWindow):
             self.img_view.setPixmap(pixmap.scaled(
                 640, 640, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
             self.img_view.setVisible(True)
-        self.img_status.setText(f"저장됨: outputs/{Path(result).name} (라이브러리에서도 볼 수 있습니다)")
+        self.img_result_path = Path(result)
+        self.img_result_save.setEnabled(True)
+        self.refresh_image_history()
+        self.img_status.setText("이미지가 저장됐어요. 라이브러리에서도 확인할 수 있습니다.")
 
     def models_page(self) -> QWidget:
-        page, layout = self.page_shell("모델 관리", "내 컴퓨터에 맞는 모델을 골라 받고 실행합니다. 받은 모델은 모두 이 컴퓨터 안에서만 실행돼요.", scroll=True)
+        page, layout = self.page_shell("모델 관리", "", scroll=True)
 
-        grid_card, grid_box = self.card("추천 모델", "카드를 누르면 받아서 바로 실행해요. 이미 받은 모델은 곧바로 실행됩니다. 크기와 적합도는 대략적인 추정이에요.")
+        summary = QHBoxLayout()
+        summary.addWidget(QLabel("이 PC에서 실행할 로컬 모델을 관리합니다."))
+        summary.addStretch(1)
+        self.model_summary = QLabel("")
+        self.model_summary.setObjectName("Muted")
+        summary.addWidget(self.model_summary)
+        layout.addLayout(summary)
+
+        tabs = QHBoxLayout()
+        tabs.setSpacing(6)
+        self.model_section_group = QButtonGroup(self)
+        self.model_section_group.setExclusive(True)
+        self.model_section_buttons = []
+        for index, label in enumerate(("추천 모델", "내 모델", "직접 받기")):
+            button = QPushButton(label)
+            button.setObjectName("Chip")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, i=index: self.model_section_stack.setCurrentIndex(i))
+            self.model_section_group.addButton(button)
+            self.model_section_buttons.append(button)
+            tabs.addWidget(button)
+        self.model_section_buttons[0].setChecked(True)
+        tabs.addStretch(1)
+        layout.addLayout(tabs)
+
+        self.model_section_stack = QStackedWidget()
+        self.model_section_stack.setObjectName("ModelSections")
+
+        recommended_page = QWidget()
+        recommended_layout = QVBoxLayout(recommended_page)
+        recommended_layout.setContentsMargins(0, 0, 0, 0)
+        recommended_layout.setSpacing(12)
+        grid_card, grid_box = self.card("추천 모델")
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setTextVisible(False)
+        self.progress.setVisible(False)
         grid_box.addWidget(self.progress)
         self.progress_text = QLabel("")
         self.progress_text.setObjectName("Muted")
         self.progress_text.setVisible(False)
-        self.progress.setVisible(False)
         grid_box.addWidget(self.progress_text)
         self.card_grid = QGridLayout()
-        self.card_grid.setSpacing(12)
+        self.card_grid.setSpacing(14)
         self.card_grid.setColumnStretch(0, 1)
         self.card_grid.setColumnStretch(1, 1)
         grid_box.addLayout(self.card_grid)
-        layout.addWidget(grid_card)
+        recommended_layout.addWidget(grid_card)
+        recommended_layout.addStretch(1)
+        self.model_section_stack.addWidget(recommended_page)
 
-        get_card, get_box = self.card("직접 받기", "이름만 검색하면 Hugging Face의 GGUF 모델이 인기순으로 나와요. 모델을 고르면 파일과 크기가 보이고, 이 PC에 맞는 파일을 미리 골라 둡니다.")
+        installed_page = QWidget()
+        installed_layout = QVBoxLayout(installed_page)
+        installed_layout.setContentsMargins(0, 0, 0, 0)
+        mine_card, mine_box = self.card("설치된 모델")
+        self.recommend_label = QLabel("")
+        self.recommend_label.setWordWrap(True)
+        self.recommend_label.setVisible(False)
+        mine_box.addWidget(self.recommend_label)
+        self.model_list = QListWidget()
+        self.model_list.setObjectName("InstalledModels")
+        self.model_list.setMinimumHeight(220)
+        self.model_list.setMaximumHeight(360)
+        self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
+        mine_box.addWidget(self.model_list, 1)
+        projector_row = QHBoxLayout()
+        projector_label = QLabel("비전 인코더")
+        projector_label.setObjectName("Muted")
+        projector_row.addWidget(projector_label)
+        self.projector_box = QComboBox()
+        self.projector_box.addItem("사용 안 함", "")
+        projector_row.addWidget(self.projector_box, 1)
+        self.projector_box.currentIndexChanged.connect(self.projector_changed)
+        self.delete_projector_button = QPushButton("인코더 삭제")
+        self.delete_projector_button.setObjectName("Quiet")
+        self.delete_projector_button.clicked.connect(self.delete_projector)
+        projector_row.addWidget(self.delete_projector_button)
+        mine_box.addLayout(projector_row)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        for label, callback in (("새로고침", self.refresh_models), ("삭제", self.delete_model), ("이 모델 사용", self.use_model)):
+            button = QPushButton(label)
+            button.setObjectName("Quiet")
+            button.clicked.connect(lambda checked=False, cb=callback: cb())
+            actions.addWidget(button)
+        self.connect_button = QPushButton("모델 실행")
+        self.connect_button.setObjectName("Primary")
+        self.connect_button.setMinimumWidth(120)
+        self.connect_button.clicked.connect(self.connect_engine)
+        actions.addWidget(self.connect_button)
+        mine_box.addLayout(actions)
+        installed_layout.addWidget(mine_card)
+        installed_layout.addStretch(1)
+        self.model_section_stack.addWidget(installed_page)
+
+        download_page = QWidget()
+        download_layout = QVBoxLayout(download_page)
+        download_layout.setContentsMargins(0, 0, 0, 0)
+        get_card, get_box = self.card("Hugging Face에서 모델 찾기")
         repo_row = QHBoxLayout()
         self.repo_input = QLineEdit()
-        self.repo_input.setPlaceholderText("모델 이름으로 검색 (예: qwen, gemma, llama) 또는 허깅페이스 주소 붙여넣기")
+        self.repo_input.setPlaceholderText("모델 이름 검색 또는 Hugging Face 주소 붙여넣기")
         self.repo_input.returnPressed.connect(self.search_models)
         repo_row.addWidget(self.repo_input, 1)
         self.find_models_button = QPushButton("검색")
+        self.find_models_button.setObjectName("Primary")
         self.find_models_button.clicked.connect(lambda checked=False: self.search_models())
         repo_row.addWidget(self.find_models_button)
         get_box.addLayout(repo_row)
@@ -1361,73 +1630,77 @@ class MainWindow(QMainWindow):
         self.download_button.clicked.connect(self.download_model)
         file_row.addWidget(self.download_button)
         get_box.addLayout(file_row)
-        layout.addWidget(get_card)
+        download_layout.addWidget(get_card)
+        download_layout.addStretch(1)
+        self.model_section_stack.addWidget(download_page)
 
-        mine_card, mine_box = self.card("내 모델", "앱 폴더에 저장된 텍스트·비전 모델입니다. 목록에서 고른 뒤 사용하거나 삭제하세요.")
-        self.recommend_label = QLabel("")
-        self.recommend_label.setWordWrap(True)
-        self.recommend_label.setVisible(False)
-        mine_box.addWidget(self.recommend_label)
-        self.model_list = QListWidget()
-        self.model_list.setMinimumHeight(110)
-        self.model_list.setMaximumHeight(220)
-        self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
-        mine_box.addWidget(self.model_list, 1)
-        projector_row = QHBoxLayout()
-        projector_label = QLabel("비전 인코더 (mmproj)")
-        projector_label.setObjectName("Muted")
-        projector_row.addWidget(projector_label)
-        self.projector_box = QComboBox()
-        self.projector_box.addItem("사용 안 함", "")
-        projector_row.addWidget(self.projector_box, 1)
-        self.projector_box.currentIndexChanged.connect(self.projector_changed)
-        self.delete_projector_button = QPushButton("인코더 삭제")
-        self.delete_projector_button.clicked.connect(self.delete_projector)
-        projector_row.addWidget(self.delete_projector_button)
-        mine_box.addLayout(projector_row)
-        layout.addWidget(mine_card)
-
-        footer = QHBoxLayout()
-        footer.setSpacing(8)
-        self.engine_text = QLabel("실행 엔진 대기 중")
-        self.engine_text.setObjectName("Muted")
-        footer.addWidget(self.engine_text, 1)
-        for label, callback in (
-            ("새로고침", self.refresh_models),
-            ("삭제", self.delete_model),
-            ("이 모델 사용", self.use_model),
-        ):
-            button = QPushButton(label)
-            button.clicked.connect(lambda checked=False, cb=callback: cb())
-            footer.addWidget(button)
-        self.connect_button = QPushButton("선택 모델 실행")
-        self.connect_button.setObjectName("Primary")
-        self.connect_button.setMinimumWidth(128)
-        self.connect_button.clicked.connect(self.connect_engine)
-        footer.addWidget(self.connect_button)
-        layout.addLayout(footer)
-        layout.addStretch(1)
+        layout.addWidget(self.model_section_stack, 1)
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.pending_quant = None
         return page
 
     def settings_screen(self) -> QWidget:
-        page, layout = self.page_shell("설정", "화면, 성능, 데이터 저장 방식을 관리합니다.", scroll=True)
+        page = QWidget()
+        page.setObjectName("Page")
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(26, 18, 26, 18)
+        outer.setSpacing(14)
+        title = QLabel("설정")
+        title.setObjectName("Title")
+        outer.addWidget(title)
 
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        outer.addLayout(body, 1)
+
+        rail = QFrame()
+        rail.setObjectName("SettingsRail")
+        rail.setFixedWidth(190)
+        rail_layout = QVBoxLayout(rail)
+        rail_layout.setContentsMargins(8, 8, 8, 8)
+        rail_layout.setSpacing(4)
+        self.settings_nav_group = QButtonGroup(self)
+        self.settings_nav_group.setExclusive(True)
+        self.settings_nav = []
+        self.settings_stack = QStackedWidget()
+
+        def add_settings_tab(label: str, page_widget: QWidget) -> None:
+            index = self.settings_stack.addWidget(page_widget)
+            button = QPushButton(label)
+            button.setObjectName("SettingsNav")
+            button.setCheckable(True)
+            button.setMinimumHeight(40)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, i=index: self.settings_stack.setCurrentIndex(i))
+            self.settings_nav_group.addButton(button)
+            self.settings_nav.append(button)
+            rail_layout.addWidget(button)
+
+        look_page = QWidget()
+        look_layout = QVBoxLayout(look_page)
+        look_layout.setContentsMargins(0, 0, 0, 0)
+        look_layout.setSpacing(12)
         look_card, look_box = self.card("화면")
         self.theme_box = QComboBox()
-        self.theme_box.setMinimumWidth(150)
+        self.theme_box.setMinimumWidth(170)
         self.theme_box.addItem("다크", "dark")
         self.theme_box.addItem("라이트", "light")
         self.theme_box.setCurrentIndex(0 if self.theme == "dark" else 1)
         self.theme_box.currentIndexChanged.connect(self.change_theme)
-        look_box.addLayout(self.setting_row("화면 테마", self.theme_box, "기본은 다크 모드입니다."))
-        layout.addWidget(look_card)
+        look_box.addLayout(self.setting_row("테마", self.theme_box))
+        look_layout.addWidget(look_card)
+        look_layout.addStretch(1)
+        add_settings_tab("화면", look_page)
 
-        perf_card, perf_box = self.card("성능", "이 PC의 사양과 모델 실행 설정입니다.")
+        perf_page = QWidget()
+        perf_layout = QVBoxLayout(perf_page)
+        perf_layout.setContentsMargins(0, 0, 0, 0)
+        perf_layout.setSpacing(12)
+        perf_card, perf_box = self.card("성능 및 모델")
         self.hw_label = QLabel("사양 확인 중…")
         self.hw_label.setWordWrap(True)
+        self.hw_label.setObjectName("Muted")
         perf_box.addWidget(self.hw_label)
         self.ctx_box = QComboBox()
         for value in (4096, 8192, 16384, 32768):
@@ -1442,44 +1715,56 @@ class MainWindow(QMainWindow):
             self.temp_box.addItem(label, value)
         self.temp_box.setCurrentIndex(max(0, self.temp_box.findData(TUNING["temperature"])))
         for box in (self.ctx_box, self.tokens_box, self.temp_box):
-            box.setMinimumWidth(150)
+            box.setMinimumWidth(170)
             box.currentIndexChanged.connect(lambda index=0: self.save_tuning())
-        perf_box.addLayout(self.setting_row(
-            "컨텍스트 길이", self.ctx_box, "길수록 긴 대화를 기억하지만 메모리를 더 씁니다. 모델을 다시 실행하면 적용돼요."))
-        perf_box.addLayout(self.setting_row("최대 답변 길이", self.tokens_box, "한 번에 생성할 최대 토큰 수입니다."))
-        perf_box.addLayout(self.setting_row("답변 다양성 (temperature)", self.temp_box, "낮을수록 일관되고 높을수록 다양해집니다."))
+        perf_box.addLayout(self.setting_row("컨텍스트 길이", self.ctx_box))
+        perf_box.addLayout(self.setting_row("최대 답변 길이", self.tokens_box))
+        perf_box.addLayout(self.setting_row("Temperature", self.temp_box))
         self.perf_note = QLabel("")
         self.perf_note.setObjectName("Muted")
+        self.perf_note.setWordWrap(True)
         perf_box.addWidget(self.perf_note)
         self.bench_button = QPushButton("속도 측정")
+        self.bench_button.setObjectName("Ghost")
         self.bench_button.clicked.connect(lambda checked=False: self.run_benchmark())
-        perf_box.addLayout(self.setting_row("간단 속도 측정", self.bench_button, "실행 중인 모델로 짧은 답변을 생성해 속도를 잽니다."))
+        perf_box.addLayout(self.setting_row("간단 속도 측정", self.bench_button))
         self.bench_result = QLabel("")
         self.bench_result.setObjectName("Muted")
         self.bench_result.setWordWrap(True)
         perf_box.addWidget(self.bench_result)
-        layout.addWidget(perf_card)
+        perf_layout.addWidget(perf_card)
+        perf_layout.addStretch(1)
+        add_settings_tab("성능", perf_page)
 
-        data_card, data_box = self.card("데이터와 작업공간", "앱이 관리하는 모든 파일은 아래 폴더 안에만 저장됩니다.")
-        data_box.addLayout(self.path_row("앱 데이터 저장 위치", str(DATA)))
-        data_box.addLayout(self.path_row("에이전트 작업공간", str(WORKSPACE)))
-        import_project = QPushButton("프로젝트 폴더를 작업공간으로 가져오기")
+        data_page = QWidget()
+        data_layout = QVBoxLayout(data_page)
+        data_layout.setContentsMargins(0, 0, 0, 0)
+        data_layout.setSpacing(12)
+        data_card, data_box = self.card("데이터 및 작업공간")
+        data_box.addLayout(self.path_row("앱 데이터 위치", str(DATA)))
+        data_box.addLayout(self.path_row("작업공간 위치", str(WORKSPACE)))
+        import_project = QPushButton("프로젝트 폴더 가져오기")
+        import_project.setObjectName("Ghost")
         import_project.clicked.connect(lambda checked=False: self.import_project_folder())
         data_box.addWidget(import_project, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(data_card)
+        data_layout.addWidget(data_card)
 
         danger_card, danger_box = self.card("초기화")
         reset = QPushButton("앱 데이터 전체 삭제")
         reset.setObjectName("Danger")
         reset.clicked.connect(lambda checked=False: self.reset_data())
-        danger_box.addLayout(self.setting_row(
-            "모든 대화·모델·설정 삭제", reset, "대화 기록, 내려받은 모델, 첨부 파일, 작업공간이 모두 지워지며 되돌릴 수 없습니다."))
-        layout.addWidget(danger_card)
-        layout.addStretch(1)
+        danger_box.addLayout(self.setting_row("대화·모델·설정 초기화", reset))
+        data_layout.addWidget(danger_card)
+        data_layout.addStretch(1)
+        add_settings_tab("데이터", data_page)
+
+        rail_layout.addStretch(1)
+        body.addWidget(rail)
+        body.addWidget(self.settings_stack, 1)
+        self.settings_nav[0].setChecked(True)
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
-
 
 
     def chat_nav_clicked(self) -> None:
@@ -1503,6 +1788,7 @@ class MainWindow(QMainWindow):
         self.nav_buttons[key].setChecked(True)
         if key == "image":
             self.refresh_image_models()
+            self.refresh_image_history()
         elif key == "models":
             self.refresh_models()
         elif key == "library":
@@ -1512,9 +1798,9 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self) -> None:
         if hasattr(self, "sidebar_shadow"):
-            light = self.theme == "light"
-            self.sidebar_shadow.setBlurRadius(0)
-            self.sidebar_shadow.setColor(QColor(0, 0, 0, 0))
+            self.sidebar_shadow.setBlurRadius(32)
+            self.sidebar_shadow.setOffset(0, 10)
+            self.sidebar_shadow.setColor(QColor(0, 0, 0, 24 if self.theme == "light" else 48))
         app = QApplication.instance()
         app.setStyle("Fusion")
         theme = self.theme if self.theme in PALETTES else "dark"
