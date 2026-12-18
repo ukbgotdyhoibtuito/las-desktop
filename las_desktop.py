@@ -224,6 +224,9 @@ QFrame#SettingsRail{background:@surface;border:1px solid @border;border-radius:1
 QPushButton#SettingsNav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
 QPushButton#SettingsNav:hover{background:@tn;color:@text;}
 QPushButton#SettingsNav:checked{background:@tn2;color:@text;font-weight:600;}
+QComboBox#ModelSelector{background:transparent;border:0;border-radius:12px;padding:6px 10px;font-size:11pt;font-weight:600;min-height:24px;}
+QComboBox#ModelSelector:hover{background:@tn;}
+QComboBox#ModelSelector::drop-down{width:22px;}
 QPushButton#ViewToggle{background:@tn;border:0;border-radius:10px;padding:0;color:@muted;font-size:13pt;}
 QPushButton#ViewToggle:checked{background:@surface2;color:@text;}
 QFrame#Card{border-radius:16px;padding:0;}
@@ -687,11 +690,13 @@ class MainWindow(QMainWindow):
         self.model_box = QComboBox()
         self.model_box.setMinimumWidth(190)
         self.model_box.setMaximumWidth(300)
+        self.model_box.setObjectName("ModelSelector")
         self.model_box.setToolTip("대화 모델 바꾸기")
         self.model_box.setPlaceholderText("모델 선택")
         self.model_box.currentTextChanged.connect(self.set_model)
         top_row.addWidget(self.model_box)
         self.status = StatusPill("○ 모델 미선택")
+        self.status.hide()
         top_row.addWidget(self.status)
         top_row.addStretch(1)
         layout.addWidget(top)
@@ -707,7 +712,7 @@ class MainWindow(QMainWindow):
         delete.setCursor(Qt.CursorShape.PointingHandCursor)
         delete.clicked.connect(self.delete_chat)
         header.addWidget(delete)
-        layout.addWidget(self.chat_header)
+        self.chat_header.hide()  # 웹 에이전트 화면처럼 대화 제목 행은 표시하지 않음
 
         self.welcome_box = QWidget()
         welcome = QVBoxLayout(self.welcome_box)
@@ -830,8 +835,8 @@ class MainWindow(QMainWindow):
         layout = self.chat_layout
         self.welcome_box.setVisible(empty)
         self.scroll.setVisible(not empty)
-        self.chat_header.setVisible(not empty)
-        self.chat_column.setMaximumWidth(820)
+        self.chat_header.setVisible(False)
+        self.chat_column.setMaximumWidth(760)
         # 빈 화면에서는 환영 영역이 남은 높이를 차지하고, 내부 콘텐츠는 중앙에 정렬
         layout.setStretch(layout.indexOf(self.welcome_box), 1 if empty else 0)
         layout.setStretch(layout.indexOf(self.scroll), 1 if not empty else 0)
