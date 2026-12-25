@@ -341,6 +341,9 @@ QFrame#Flat QPushButton:disabled{color:@muted;}
 QFrame#Flat QPushButton#Primary:disabled{background:@fieldHover;border-color:@fieldLine;color:@muted;}
 QFrame#Flat QLabel#MaskedPath{background:@field;border:1px solid @fieldLine;border-radius:14px;padding:4px 14px;}
 QFrame#Dialog QLineEdit{background:@field;border:1px solid @fieldLine;border-radius:10px;}
+/* 설정 팝업 버튼: 과도한 높이와 캡슐형 곡률 방지 */
+QFrame#Flat QPushButton{border-radius:10px;padding:2px 14px;min-height:20px;}
+QFrame#Flat QPushButton#Primary{border-radius:10px;padding:2px 14px;min-height:20px;}
 /* END WEB-AGENT */
 """
 
@@ -2241,9 +2244,8 @@ class MainWindow(QMainWindow):
             return
         self.zoom = zoom
         self.apply_theme()
-        for widget in self.findChildren(QWidget):
-            if widget is not self.input and not widget.isWindow():
-                fit_widget(widget, zoom)
+        # 스타일시트에서만 배율을 적용한다. 위젯의 고정/최소/최대 크기까지
+        # 별도로 곱하면 QSS 배율과 중복되어 전체 화면에서 버튼과 간격이 과도해진다.
         self.fit_input_height()
 
     def eventFilter(self, obj, event) -> bool:
