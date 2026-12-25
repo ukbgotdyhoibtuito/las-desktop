@@ -291,6 +291,7 @@ QFrame#SettingsRail{background:transparent;border:0;border-right:1px solid @bord
 QFrame#SettingsRail QLineEdit{background:@tn;border:0;border-radius:12px;min-height:38px;padding:0 10px;font-size:14px;}
 QPushButton#SettingsNav{border-radius:12px;text-align:left;padding:0 10px;font-size:14px;font-weight:500;color:@text;}
 QPushButton#SettingsNav:checked{background:@accSoft2;color:@accent;font-weight:500;}
+QFrame#Dialog QStackedWidget,QFrame#Dialog QStackedWidget > QWidget{background:transparent;}
 QFrame#Flat{background:transparent;border:0;border-radius:0;}
 QFrame#Flat QLabel{font-size:14px;}
 QFrame#Flat QLabel#CardTitle{font-weight:700;}
