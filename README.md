@@ -6,7 +6,7 @@
 >
 > **작성자 표시:** 각 도구는 자신이 새로 추가하거나 크게 수정한 내용에 원한다면 `— GPT`, `— Claude`, `— Muse` 와 같이 작성자를 표시할 수 있습니다. 표시는 선택 사항이며, 기존 내용의 작성자를 추측해 표시하지 않습니다.
 
-Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그대로 포팅하지 않았으며, 기존 프로젝트에서는 Agent Mode의 기능적 아이디어만 참고하는 별도 앱입니다.
+Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그대로 포팅하지 않았으며, 기존 프로젝트에서는 Agent Mode의 기능적 아이디어만 참고하는 별도 앱입니다. 정식 실행 파일은 PySide6(Qt) UI이고, HTML/CSS/JavaScript로 화면을 교체하는 웹 UI 미리보기가 별도로 진행 중입니다(아래 "HTML 웹 UI 미리보기" 참고).
 
 ## 현재 구현된 범위
 - 화면 영역을 직접 선택하는 스크린샷 캡처와 이미지·텍스트·코드 파일 첨부(텍스트 내용은 대화에 함께 전달)
@@ -14,14 +14,17 @@ Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그
 - 사용자 승인 기반 로컬 에이전트 도구: 작업공간 파일 목록·읽기·검색·생성·수정·삭제·이동 및 폴더 생성
 - 앱 내부 SQLite에 저장되는 에이전트 메모리 조회·저장·삭제
 - 에이전트 파일 작업은 `data/workspace/` 내부로 제한하고, 변경 작업은 매번 승인 요청
-- PySide6 기반 데스크톱 창과 웹 에이전트 화면을 따른 고정 사이드바(새 채팅·채팅 목록·이미지 생성·라이브러리·모델 관리·설정), 첨부·화면 캡처·에이전트 모드는 입력창 `＋` 메뉴
+- PySide6 기반 데스크톱 창과 웹 에이전트 화면을 따른 268px 고정 사이드바(새 채팅·채팅 목록 상시 표시·이미지 생성·라이브러리·모델 관리·설정), 첨부·화면 캡처·에이전트 모드는 입력창 `＋` 메뉴. Pretendard 글꼴을 앱에 내장(`assets/fonts`)
 - llama.cpp 네이티브 추론 엔진
 - CPU 실행 파일과 Vulkan GPU 실행 파일을 Windows 배포 폴더에 함께 포함
 - Vulkan 장치가 감지되면 GPU 백엔드를 먼저 시도하고, 실행에 실패하면 CPU 백엔드로 자동 전환
 - Hugging Face 저장소에서 단일 GGUF 모델 파일 목록 조회 및 다운로드, 모델 이름 검색·주소 붙여넣기와 이 PC에 맞는 파일 추천
 - 추천 모델 카드 그리드에서 클릭해 받기·실행, 로컬 GGUF 모델 선택·삭제
-- 이미지 생성(stable-diffusion.cpp 번들, 전용 화면과 에이전트 `image_generate` 도구 — 도구 실행은 매번 승인)
-- 라이브러리(첨부·캡처 이미지와 에이전트 작업공간 파일 미리보기)
+- 이미지 생성(stable-diffusion.cpp 번들, 전용 화면과 에이전트 `image_generate` 도구 — 도구 실행은 매번 승인). 기본 이미지 모델 카탈로그 5종(SD Turbo·SD 1.5·SDXL Turbo·SDXL Lightning·SDXL 1.0)을 품질·성능 오름차순으로 표시
+- 코드·HTML 미리보기를 오른쪽 패널로 표시(모달 아님)
+- 라이브러리(모두·이미지·웹페이지·문서 탭, 첨부·캡처 이미지와 에이전트 작업공간 파일 미리보기, 우클릭으로 폴더 열기)
+- 모델 관리(모두·설치됨·대화·이미지 생성 탭, `＋ 모델 추가`)
+- 설정 대화상자(화면·성능·데이터·업데이트 탭)와 앱 내 업데이트(설정 → 업데이트에서 최신 Release `build-N`을 받아 `data/`를 빼고 교체 후 재실행, `updater.py`)
 - OpenAI 호환 스트리밍 채팅
 - 대화 저장 및 기록 복원
 - 다크·라이트 테마
@@ -33,7 +36,7 @@ Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그
 아직 포함되지 않은 기능: 다중 프로젝트별 독립 컨텍스트, 웹 브라우징 자동화, PDF·영상·오디오 분석, 이미지 편집. 에이전트는 승인된 작업공간 파일 도구, 로컬 메모리, 터미널 명령 실행을 지원합니다. 터미널은 실행할 때마다 명령과 영향을 보여주고 허용을 받으며, 거절한 요청은 다시 묻지 않고 에이전트가 다른 방법을 찾도록 안내합니다. 해당 기능은 이후 구현 대상이며 완성된 것으로 표시하지 않습니다.
 
 ## 바로 실행하는 방법
-GitHub Actions에서 생성되는 Local-AI-Studio-Windows-x64.zip을 다운로드해 원하는 폴더에 압축을 풀고 Local AI Studio.exe를 실행합니다.
+GitHub Actions에서 생성되는 Local-AI-Studio-Windows-x64.zip을 다운로드해 원하는 폴더에 압축을 풀고 Local AI Studio.exe를 실행합니다. 웹 UI 미리보기는 별도 Local-AI-Studio-WebUI-Preview-Windows-x64.zip으로 함께 빌드되며, 워크플로가 빌드마다 두 ZIP을 Release `build-N`으로 게시합니다(앱 내 업데이트가 이 Release를 사용하므로 태그 형식과 ZIP 이름을 바꾸면 업데이트가 끊깁니다).
 
 - 별도 Python 설치 불필요
 - 별도 Ollama 설치 불필요
@@ -54,6 +57,7 @@ GitHub Actions에서 생성되는 Local-AI-Studio-Windows-x64.zip을 다운로�
 - data/logs/: llama.cpp 실행 로그
 - data/tmp/: 다운로드 중 임시 파일
 - data/runtime_home/: 엔진 프로세스의 사용자 프로필 경로
+- data/webview/: 웹 UI 미리보기의 WebView2 저장소(미리보기 실행 시)
 
 시스템 AppData, Documents, 브라우저 저장소, 클라우드 동기화 폴더로 데이터를 자동 이전하거나 대체 저장하지 않습니다. 앱 폴더에 쓰기 권한이 없으면 시작을 중단합니다.
 
@@ -76,7 +80,7 @@ setup.bat은 공식 llama.cpp GitHub 릴리스에서 CPU 및 Vulkan Windows x64 
 프로젝트 가져오기는 원본 폴더를 수정하지 않고 앱 내부로 복사합니다. `.git`, `node_modules`, `.venv`, 빌드·캐시 폴더와 심볼릭 링크는 복사하지 않습니다. 화면 캡처는 현재 기본 모니터에서 사용자가 직접 캡처 버튼을 누르고 영역을 선택할 때만 수행합니다. 자동·백그라운드 화면 감시는 없습니다. 앱이 제공하는 파일 도구는 `data/workspace/`에만 접근합니다. 터미널 도구는 작업공간 폴더에서 시작하지만 명령 자체는 다른 위치에 접근할 수 있으므로, 매번 승인 창의 명령 내용을 확인한 뒤 허용해야 합니다(60초 제한). 파일 조회·검색은 승인 없이 실행됩니다.
 
 ## 기술 구성 및 한계
-- UI: PySide6
+- UI: 정식 앱은 PySide6, 웹 UI 미리보기는 HTML/CSS/JavaScript + pywebview(WebView2)
 - 로컬 추론 엔진: llama.cpp llama-server
 - 이미지 생성 엔진: stable-diffusion.cpp(sd-cli)
 - API: 앱 내부 루프백 주소 127.0.0.1에만 바인딩
@@ -98,6 +102,6 @@ Qt 화면을 HTML/CSS/JavaScript로 교체하는 작업이 진행 중입니다. 
 3. `setup-web.bat`을 실행해 웹 UI 전용 가상환경과 로컬 엔진 런타임을 준비합니다.
 4. `run-web.bat`을 실행합니다.
 
-웹 UI 전용 Python 의존성은 `requirements-web.txt`에 분리되어 있으며, 프론트엔드는 `webui/`, Python 브리지는 `web_backend.py`, 순수 Python 추론 코어는 `engine_core.py`에 있습니다. 이 경로는 PySide6를 UI나 백엔드 의존성으로 사용하지 않습니다. 화면은 시스템 WebView2 Runtime으로 렌더링하며 Electron이나 QtWebEngine을 앱에 번들하지 않습니다.
+웹 UI 전용 Python 의존성은 `requirements-web.txt`(pywebview·markdown-it-py)에 분리되어 있으며, 프론트엔드는 `webui/`, 진입점은 `web_desktop.py`, Python 브리지는 `web_backend.py`, 에이전트는 `web_agent.py`, 이미지 생성은 `web_imagegen.py`, 업데이트는 `web_updater.py`, 순수 Python 추론 코어는 `engine_core.py`에 있습니다. 이 경로는 PySide6를 UI나 백엔드 의존성으로 사용하지 않습니다. 화면은 시스템 WebView2 Runtime으로 렌더링하며 Electron이나 QtWebEngine을 앱에 번들하지 않습니다. 전환 현황과 규칙은 `WEB-UI-MIGRATION.md`를 보세요.
 
-현재 미리보기에는 채팅 스트리밍, 기존 SQLite 대화 기록, Markdown 기본 렌더링, 모델 검색·다운로드·실행·삭제, 이미지 생성·결과 라이브러리, 승인 기반 에이전트, 사용자가 직접 선택하는 화면 영역 캡처가 들어 있습니다. 앱 업데이트, 데이터 초기화, 고급 설정, 일부 라이브러리 기능은 아직 이전되지 않았습니다. 이 미리보기는 기능 동등성 및 Windows 실기 검증이 끝날 때까지 정식 실행 파일을 대체하지 않습니다.
+현재 미리보기에는 채팅 스트리밍, 기존 SQLite 대화 기록, Markdown 렌더링, 모델 검색·다운로드·실행·삭제, 이미지 생성·결과 라이브러리, 승인 기반 에이전트, 사용자가 직접 선택하는 화면 영역 캡처, 기본 설정(테마·컨텍스트·최대 토큰·temperature)과 앱 내 업데이트(설정 → 업데이트 확인, `web_updater.py`)가 들어 있습니다. 화면은 웹 버전 `style.css`를 원본 그대로 쓰고(`webui/style.css` 뒤쪽 데스크톱 전용 보충 블록만 추가) 구조를 웹 에이전트 화면에 맞췄으며, 브랜드 표기는 웹과 같은 "✳ Local AI Studio"입니다. 제목 표시줄 색을 테마에 맞추고, 받은 ZIP의 DLL 차단 표시를 앱 자체 파일에 한해 풀어 실행되게 합니다. 데이터 초기화, 고급 설정·속도 측정, 일부 라이브러리 기능은 아직 이전되지 않았고, Windows 실기 검증도 끝나지 않았습니다. 이 미리보기는 기능 동등성 및 Windows 실기 검증이 끝날 때까지 정식 실행 파일을 대체하지 않습니다.
