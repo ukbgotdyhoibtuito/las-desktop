@@ -10,11 +10,12 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap,
                            QShortcut)
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -255,6 +256,19 @@ QListWidget#InstalledModels::item{padding:12px;border-radius:10px;}
 QScrollArea{background:transparent;}
 QLabel#Title{font-size:17pt;font-weight:700;}
 QLabel#PageTitle{font-size:13pt;font-weight:650;}
+/* WEB-AGENT: 웹 에이전트 화면에서 측정한 값 (뒤 규칙이 이긴다) */
+QFrame#Sidebar{background:@webSide;border:0;border-right:1px solid @border;border-radius:0;}
+QFrame#Sidebar QLabel#Brand,QFrame#Sidebar QLabel#LogoMark{font-size:18px;font-weight:700;}
+QLabel#Beta{color:@muted;font-size:11px;}
+QPushButton#NewChat{background:@accent;border:0;border-radius:14px;color:#ffffff;font-size:15px;font-weight:600;text-align:left;padding:0 16px;}
+QPushButton#NewChat:hover{background:@accentHover;}
+QPushButton#Nav{background:transparent;border:0;border-radius:12px;color:@muted;font-size:14px;font-weight:500;text-align:left;padding:0 12px;}
+QPushButton#Nav:hover{background:@tn;color:@text;}
+QPushButton#Nav:checked{background:@tn;color:@text;}
+QListWidget#History{background:transparent;border:0;outline:0;font-size:14px;}
+QListWidget#History::item{border-radius:12px;padding:9px 12px;color:@text;}
+QListWidget#History::item:hover,QListWidget#History::item:selected{background:@tn;}
+/* END WEB-AGENT */
 """
 
 
@@ -282,10 +296,31 @@ def build_qss(theme: str, arrow_url: str) -> str:
         okSoft=over(colors["ok"], bg, 0.14), warnSoft=over(colors["warn"], bg, 0.15),
         badSoft=over(colors["danger"], bg, 0.14), accSoft2=over(colors["accent"], bg, 0.14),
     )
+    colors["webSide"] = over(text, bg, 0.03)
     css = QSS_TEMPLATE
     for key in sorted(colors, key=len, reverse=True):
         css = css.replace("@" + key, colors[key])
     return css
+
+
+# 웹 style.css 의 --ic 아이콘 path 그대로 (이미지 생성은 웹에 메뉴가 없어 같은 선 규격으로 그림)
+NAV_ICONS = {
+    "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+    "library": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
+    "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+}
+
+
+def nav_icon(key: str, color: str) -> QIcon:
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+           f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{NAV_ICONS[key]}</svg>')
+    pixmap = QPixmap(36, 36)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter)
+    painter.end()
+    return QIcon(pixmap)
 
 
 def make_arrow_icon(theme: str) -> str:
@@ -560,22 +595,17 @@ class MainWindow(QMainWindow):
 
         # 웹 에이전트 화면의 268px 플로팅 사이드바를 Qt 카드로 재구현
         side_holder = QWidget()
-        side_holder.setFixedWidth(292)
+        side_holder.setFixedWidth(268)
         holder_layout = QVBoxLayout(side_holder)
-        holder_layout.setContentsMargins(12, 12, 12, 12)
+        holder_layout.setContentsMargins(0, 0, 0, 0)
         holder_layout.setSpacing(0)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
         self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
-        self.sidebar_shadow = QGraphicsDropShadowEffect(self.sidebar)
-        self.sidebar_shadow.setBlurRadius(32)
-        self.sidebar_shadow.setOffset(0, 10)
-        self.sidebar_shadow.setColor(QColor(0, 0, 0, 34))
-        self.sidebar.setGraphicsEffect(self.sidebar_shadow)
         holder_layout.addWidget(self.sidebar)
         side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(12, 12, 12, 12)
-        side.setSpacing(5)
+        side.setContentsMargins(10, 14, 10, 14)
+        side.setSpacing(2)
 
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(4, 2, 4, 8)
@@ -585,7 +615,11 @@ class MainWindow(QMainWindow):
         brand_row.addWidget(mark)
         brand = QLabel("Local AI Studio")
         brand.setObjectName("Brand")
-        brand_row.addWidget(brand, 1)
+        brand_row.addWidget(brand)
+        beta = QLabel("Beta")
+        beta.setObjectName("Beta")
+        brand_row.addWidget(beta)
+        brand_row.addStretch(1)
         side.addLayout(brand_row)
 
         self.nav_buttons = {}
@@ -597,7 +631,8 @@ class MainWindow(QMainWindow):
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(38)
+            button.setMinimumHeight(39)
+            button.setIconSize(QSize(18, 18))
             button.clicked.connect(handler or (lambda checked=False, target=key: self.navigate(target)))
             self.nav_group.addButton(button)
             self.nav_buttons[key] = button
@@ -610,11 +645,12 @@ class MainWindow(QMainWindow):
         new_chat_side.clicked.connect(lambda checked=False: self.new_chat())
         side.addWidget(new_chat_side)
         side.addSpacing(4)
-        side.addWidget(nav_button("chat", "채팅", lambda checked=False: self.chat_nav_clicked()))
+        nav_button("chat", "채팅").setParent(self.sidebar)  # 웹처럼 버튼 없이 목록을 항상 표시
+        self.nav_buttons["chat"].hide()
 
         self.history_wrap = QFrame()
         self.history_wrap.setObjectName("HistoryWrap")
-        self.history_wrap.setMaximumHeight(0)
+        
         wrap_layout = QVBoxLayout(self.history_wrap)
         wrap_layout.setContentsMargins(2, 2, 2, 4)
         self.history_search = QLineEdit()
@@ -627,16 +663,11 @@ class MainWindow(QMainWindow):
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
         wrap_layout.addWidget(self.history)
-        self.history_open = False
-        self.history_anim = QPropertyAnimation(self.history_wrap, b"maximumHeight", self)
-        self.history_anim.setDuration(220)
-        self.history_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         side.addWidget(self.history_wrap, 1)
 
         side.addWidget(nav_button("image", "이미지 생성"))
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
-        side.addStretch(1)
         divider = QFrame()
         divider.setObjectName("Divider")
         side.addWidget(divider)
@@ -1790,21 +1821,6 @@ class MainWindow(QMainWindow):
         return page
 
 
-    def chat_nav_clicked(self) -> None:
-        """채팅 버튼: 채팅 화면으로 가고, 목록을 아래로 부드럽게 펼치거나 접는다."""
-        on_chat = self.stack.currentWidget() is self.chat_page_widget
-        self.navigate("chat")
-        self.set_history_open(not self.history_open if on_chat else True)
-
-    def set_history_open(self, opened: bool) -> None:
-        self.history_open = opened
-        rows = max(1, self.history.count())
-        target = min(320, rows * 38 + 58) if opened else 0
-        self.history_anim.stop()
-        self.history_anim.setStartValue(self.history_wrap.maximumHeight() if self.history_wrap.maximumHeight() < 5000 else 0)
-        self.history_anim.setEndValue(target)
-        self.history_anim.start()
-
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
         self.stack.setCurrentWidget(pages[key])
@@ -1820,10 +1836,6 @@ class MainWindow(QMainWindow):
             self.update_welcome_hint()
 
     def apply_theme(self) -> None:
-        if hasattr(self, "sidebar_shadow"):
-            self.sidebar_shadow.setBlurRadius(32)
-            self.sidebar_shadow.setOffset(0, 10)
-            self.sidebar_shadow.setColor(QColor(0, 0, 0, 24 if self.theme == "light" else 48))
         app = QApplication.instance()
         app.setStyle("Fusion")
         theme = self.theme if self.theme in PALETTES else "dark"
@@ -1845,6 +1857,8 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
+        for key in NAV_ICONS:
+            self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
         app.setFont(QFont("Pretendard", 10))
         self.setWindowIcon(make_app_icon(theme))
         style_title_bar(self, theme)
@@ -2379,8 +2393,8 @@ class MainWindow(QMainWindow):
             empty = QListWidgetItem("검색 결과가 없어요" if query else "아직 채팅이 없어요")
             empty.setFlags(Qt.ItemFlag.NoItemFlags)
             self.history.addItem(empty)
-        if getattr(self, "history_open", False):
-            self.history_wrap.setMaximumHeight(min(320, (self.history.count() + 1) * 38 + 54))
+        # 검색창은 대화가 많아졌을 때만 보인다
+        self.history_search.setVisible(bool(query) or len(rows) >= 8)
 
     def new_chat_shortcut(self) -> None:
         self.navigate("chat")
