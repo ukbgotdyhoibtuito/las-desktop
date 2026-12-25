@@ -574,7 +574,6 @@ class ChatWorker(QThread):
             "model": API_MODEL,
             "messages": trim_messages(build_api_messages(self.messages)),
             "stream": True,
-            "stream_options": {"include_usage": True},
             "temperature": TUNING["temperature"],
             "max_tokens": TUNING["max_tokens"],
         }
@@ -623,6 +622,23 @@ class ChatWorker(QThread):
                 "ttft_s": round(first_token - started, 3) if first_token else None,
                 "tokens_per_second": round(completion_tokens / elapsed_after_first, 2) if completion_tokens and first_token else None,
             })
+        except urllib.error.HTTPError as exc:
+            if self.cancel_event.is_set():
+                self.completed.emit({"cancelled": True})
+            else:
+                try:
+                    detail = exc.read().decode("utf-8", "replace").strip()
+                except Exception:
+                    detail = ""
+                message = f"HTTP {exc.code} {exc.reason}"
+                if detail:
+                    try:
+                        parsed = json.loads(detail)
+                        detail = parsed.get("error", {}).get("message") or parsed.get("message") or detail
+                    except (json.JSONDecodeError, AttributeError):
+                        pass
+                    message += f": {detail[:1200]}"
+                self.failed.emit(message)
         except Exception as exc:
             if self.cancel_event.is_set():
                 self.completed.emit({"cancelled": True})
