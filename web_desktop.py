@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 from pathlib import Path
 
 import webview
@@ -11,7 +12,19 @@ from engine_core import DATA
 from web_backend import DesktopAPI
 
 
+def unblock_own_files():
+    """인터넷에서 받은 ZIP을 풀면 DLL에 차단 표시가 붙어 .NET이 못 읽는다. 앱 자체 파일만 푼다."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    for dll in (Path(sys.executable).parent / "_internal").rglob("*.dll"):
+        try:
+            os.remove(f"{dll}:Zone.Identifier")
+        except OSError:
+            pass  # 표시가 없거나 쓰기 권한이 없는 경우
+
+
 def main():
+    unblock_own_files()
     api = DesktopAPI()
     ui = Path(__file__).resolve().parent / "webui" / "index.html"
     if not ui.is_file():
