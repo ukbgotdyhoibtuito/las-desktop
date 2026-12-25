@@ -10,13 +10,16 @@ on:
       - "agent_runtime.py"
       - "vision_runtime.py"
       - "imagegen_runtime.py"
+      - "updater.py"
+      - "app_icon.py"
+      - "assets/**"
       - "scripts/prepare-sd.ps1"
       - "requirements.txt"
       - "scripts/prepare-engine.ps1"
       - ".github/workflows/windows-package.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -38,7 +41,7 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py
+          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
 
       - name: Build portable desktop application
         run: |
@@ -51,6 +54,7 @@ jobs:
           ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Local AI Studio/runtime/sd"
           New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
           Copy-Item README.md "dist/Local AI Studio/README.md"
+          Set-Content -Path "dist/Local AI Studio/build.txt" -Value "${{ github.run_number }}"
 
       - name: Create portable ZIP
         shell: pwsh
@@ -62,3 +66,11 @@ jobs:
           name: Local-AI-Studio-Windows-x64
           path: Local-AI-Studio-Windows-x64.zip
           retention-days: 14
+
+      - name: Publish release for in-app update
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" "Local-AI-Studio-Windows-x64.zip" --target "${{ github.sha }}" --title "Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest

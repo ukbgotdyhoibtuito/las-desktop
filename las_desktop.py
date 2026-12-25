@@ -26,6 +26,7 @@ from engine_runtime import (
     prepare_storage,
 )
 from agent_runtime import SKIP_DIRECTORIES, TEXT_EXTENSIONS, ApprovalRequest, AgentWorker, WORKSPACE
+from updater import UpdateCheckWorker, UpdateDownloadWorker, can_update, current_build, launch_apply
 from imagegen_runtime import (
     IMAGE_CATALOG, IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES, OUTPUT_DIR, ImageGenWorker, default_params,
     engine_available, list_image_models, pick_image_file,
@@ -357,6 +358,7 @@ NAV_ICONS = {
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
     "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
     "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "update": '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 }
 
@@ -1887,6 +1889,29 @@ class MainWindow(QMainWindow):
         data_layout.addStretch(1)
         add_settings_tab("데이터", data_page)
 
+        update_page = QWidget()
+        update_layout = QVBoxLayout(update_page)
+        update_card, update_box = self.card("업데이트")
+        self.update_button = QPushButton("업데이트 확인")
+        self.update_button.setObjectName("Primary")
+        self.update_button.clicked.connect(lambda checked=False: self.check_update())
+        self.update_button.setEnabled(can_update())
+        build = current_build()
+        update_box.addLayout(self.setting_row(f"현재 버전: 빌드 {build}" if build else "현재 버전: 알 수 없음",
+                                              self.update_button))
+        self.update_bar = QProgressBar()
+        self.update_bar.setTextVisible(False)
+        self.update_bar.hide()
+        update_box.addWidget(self.update_bar)
+        self.update_text = QLabel("대화·모델·설정은 그대로 두고 앱 파일만 바꿉니다." if can_update()
+                                  else "소스로 실행 중이에요. git pull 로 업데이트하세요.")
+        self.update_text.setObjectName("Muted")
+        self.update_text.setWordWrap(True)
+        update_box.addWidget(self.update_text)
+        update_layout.addWidget(update_card)
+        update_layout.addStretch(1)
+        add_settings_tab("업데이트", update_page)
+
         rail_layout.addStretch(1)
         body.addWidget(rail)
         body.addWidget(self.settings_stack, 1)
@@ -1895,6 +1920,50 @@ class MainWindow(QMainWindow):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
 
+
+    def check_update(self) -> None:
+        self.update_button.setEnabled(False)
+        self.update_text.setText("최신 빌드를 확인하고 있어요…")
+        self.update_check = UpdateCheckWorker()
+        self.update_check.completed.connect(self.update_checked)
+        self.update_check.start()
+
+    def update_checked(self, ok: bool, message: str, release) -> None:
+        self.update_button.setEnabled(True)
+        if not ok:
+            self.update_text.setText(message)
+            return
+        if release["build"] <= current_build():
+            self.update_text.setText("이미 최신 버전이에요.")
+            return
+        size = release["size"] / 1024 ** 2
+        answer = QMessageBox.question(
+            self, "업데이트", f"새 빌드 {release['build']} ({size:.0f}MB)를 받고 앱을 다시 시작할까요?")
+        if answer != QMessageBox.StandardButton.Yes:
+            self.update_text.setText(f"새 빌드 {release['build']}이 있어요.")
+            return
+        self.update_button.setEnabled(False)
+        self.update_bar.setValue(0)
+        self.update_bar.show()
+        self.update_text.setText("받는 중… 끝나면 앱이 다시 켜져요.")
+        self.update_download = UpdateDownloadWorker(release)
+        self.update_download.progress.connect(self.update_bar.setValue)
+        self.update_download.completed.connect(self.update_downloaded)
+        self.update_download.start()
+
+    def update_downloaded(self, ok: bool, message: str) -> None:
+        self.update_button.setEnabled(True)
+        self.update_bar.hide()
+        if not ok:
+            self.update_text.setText(message)
+            return
+        try:
+            launch_apply()
+        except OSError as exc:
+            self.update_text.setText(f"업데이트를 시작하지 못했습니다: {exc}")
+            return
+        self.update_download.wait(3000)
+        self.close()
 
     def close_settings(self) -> None:
         self.settings_page.hide()
@@ -1952,7 +2021,7 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
-        for button, key in zip(self.settings_nav, ("look", "settings", "data")):
+        for button, key in zip(self.settings_nav, ("look", "settings", "data", "update")):
             button.setIcon(nav_icon(key, colors["text"]))
         for key in ("image", "library", "models", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
@@ -2918,6 +2987,7 @@ class MainWindow(QMainWindow):
             self.search_worker, self.engine_worker, self.bench_worker,
             self.hardware_worker, getattr(self, "img_worker", None),
             getattr(self, "img_dl", None), getattr(self, "img_catalog_worker", None), *self.retired_workers,
+            getattr(self, "update_check", None), getattr(self, "update_download", None),
         )
         still_running = [worker for worker in background if worker is not None and worker.isRunning()]
         if still_running:
@@ -2954,7 +3024,7 @@ class MainWindow(QMainWindow):
         self.stop_chat()
         for cancellable in (
             self.download_worker, getattr(self, "img_worker", None),
-            getattr(self, "img_dl", None),
+            getattr(self, "img_dl", None), getattr(self, "update_download", None),
         ):
             if cancellable is not None and cancellable.isRunning():
                 cancel = getattr(cancellable, "cancel", None)
@@ -2967,7 +3037,8 @@ class MainWindow(QMainWindow):
             getattr(self, "img_dl", None), getattr(self, "agent_worker", None),
         )
         active = []
-        for worker in (*workers, *self.retired_workers, getattr(self, "img_catalog_worker", None)):
+        for worker in (*workers, *self.retired_workers, getattr(self, "img_catalog_worker", None),
+                       getattr(self, "update_check", None), getattr(self, "update_download", None)):
             if worker is not None and worker.isRunning():
                 worker.wait(1200)
                 if worker.isRunning():
