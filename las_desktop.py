@@ -304,6 +304,16 @@ QPushButton#Tab{background:transparent;border:0;border-radius:17px;min-height:34
 QPushButton#Tab:hover{color:@text;}
 QPushButton#Tab:checked{background:@hv9;color:@text;font-weight:600;}
 QLabel#EmptyState{color:@muted;font-size:14px;}
+QLabel#Count{color:@muted;font-size:14px;}
+QPushButton#Add{background:transparent;border:1px solid @border;border-radius:10px;min-height:30px;max-height:30px;padding:0 14px;font-size:13px;font-weight:600;color:@text;}
+QPushButton#Add:hover{background:@tn;}
+QLabel#Section{color:@muted;font-size:12px;font-weight:600;padding-top:4px;}
+QFrame#ModelCard{background:@surface;border:1px solid @border;border-radius:16px;padding:0;}
+QFrame#ModelCard:hover{border:1px solid @muted;}
+QFrame#ModelCard QLabel#CardTitle{font-size:15px;font-weight:700;}
+QFrame#ModelCard QLabel#Muted{font-size:12px;}
+QFrame#ModelCard QLabel#Desc{font-size:13px;}
+QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-height:18px;max-height:18px;padding:0 8px;font-size:11px;}
 /* END WEB-AGENT */
 """
 
@@ -1567,59 +1577,72 @@ class MainWindow(QMainWindow):
         self.img_status.setText("이미지가 저장됐어요. 라이브러리에서도 확인할 수 있습니다.")
 
     def models_page(self) -> QWidget:
-        page, layout = self.page_shell("모델 관리", "", scroll=True)
-
-        summary = QHBoxLayout()
-        summary.addWidget(QLabel("이 PC에서 실행할 로컬 모델을 관리합니다."))
-        summary.addStretch(1)
+        page = QWidget()
+        page.setObjectName("Page")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(26, 6, 26, 0)
+        layout.setSpacing(0)
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 6, 0, 10)
+        header.setSpacing(12)
+        title = QLabel("모델 관리")
+        title.setObjectName("H2")
+        header.addWidget(title)
+        header.addStretch(1)
         self.model_summary = QLabel("")
-        self.model_summary.setObjectName("Muted")
-        summary.addWidget(self.model_summary)
-        layout.addLayout(summary)
+        self.model_summary.setObjectName("Count")
+        header.addWidget(self.model_summary)
+        add = QPushButton("＋ 모델 추가")
+        add.setObjectName("Add")
+        add.clicked.connect(lambda checked=False: self.show_model_tab("add"))
+        header.addWidget(add)
+        layout.addLayout(header)
 
         tabs = QHBoxLayout()
-        tabs.setSpacing(6)
+        tabs.setContentsMargins(0, 2, 0, 12)
+        tabs.setSpacing(4)
         self.model_section_group = QButtonGroup(self)
-        self.model_section_group.setExclusive(True)
-        self.model_section_buttons = []
-        for index, label in enumerate(("추천 모델", "내 모델", "직접 받기")):
+        self.model_section_buttons = {}
+        self.model_filter = "all"
+        for key, label in (("all", "모두"), ("installed", "설치됨"), ("chat", "대화"), ("image", "이미지 생성")):
             button = QPushButton(label)
-            button.setObjectName("Chip")
+            button.setObjectName("Tab")
             button.setCheckable(True)
-            button.clicked.connect(lambda checked=False, i=index: self.model_section_stack.setCurrentIndex(i))
+            button.clicked.connect(lambda checked=False, k=key: self.show_model_tab(k))
             self.model_section_group.addButton(button)
-            self.model_section_buttons.append(button)
+            self.model_section_buttons[key] = button
             tabs.addWidget(button)
-        self.model_section_buttons[0].setChecked(True)
+        self.model_section_buttons["all"].setChecked(True)
         tabs.addStretch(1)
         layout.addLayout(tabs)
 
-        self.model_section_stack = QStackedWidget()
-        self.model_section_stack.setObjectName("ModelSections")
-
-        recommended_page = QWidget()
-        recommended_layout = QVBoxLayout(recommended_page)
-        recommended_layout.setContentsMargins(0, 0, 0, 0)
-        recommended_layout.setSpacing(12)
-        grid_card, grid_box = self.card("추천 모델")
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
-        self.progress.setValue(0)
         self.progress.setTextVisible(False)
         self.progress.setVisible(False)
-        grid_box.addWidget(self.progress)
+        layout.addWidget(self.progress)
         self.progress_text = QLabel("")
         self.progress_text.setObjectName("Muted")
         self.progress_text.setVisible(False)
-        grid_box.addWidget(self.progress_text)
+        layout.addWidget(self.progress_text)
+
+        self.model_section_stack = QStackedWidget()
+        self.model_section_stack.setObjectName("ModelSections")
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName("Messages")
+        inner_layout = QVBoxLayout(inner)
+        inner_layout.setContentsMargins(0, 0, 0, 24)
         self.card_grid = QGridLayout()
-        self.card_grid.setSpacing(14)
+        self.card_grid.setSpacing(12)
         self.card_grid.setColumnStretch(0, 1)
         self.card_grid.setColumnStretch(1, 1)
-        grid_box.addLayout(self.card_grid)
-        recommended_layout.addWidget(grid_card)
-        recommended_layout.addStretch(1)
-        self.model_section_stack.addWidget(recommended_page)
+        inner_layout.addLayout(self.card_grid)
+        inner_layout.addStretch(1)
+        area.setWidget(inner)
+        self.model_section_stack.addWidget(area)
 
         installed_page = QWidget()
         installed_layout = QVBoxLayout(installed_page)
@@ -1958,7 +1981,7 @@ class MainWindow(QMainWindow):
         local_models = list_local_models()
         local_projectors = list_local_projectors()
         if hasattr(self, "model_summary"):
-            self.model_summary.setText(f"설치된 대화 모델 {len(local_models)}개")
+            self.model_summary.setText(f"설치된 모델 {len(local_models)}개" if local_models else "설치된 모델 없음")
         previous = self.model
         selected_projector = self.projector_box.currentData() if hasattr(self, "projector_box") else ""
         self.model_list.clear()
@@ -2011,6 +2034,28 @@ class MainWindow(QMainWindow):
                 return path.name
         return ""
 
+    def show_model_tab(self, key: str) -> None:
+        if key == "add":
+            checked = self.model_section_group.checkedButton()
+            if checked:
+                self.model_section_group.setExclusive(False)
+                checked.setChecked(False)
+                self.model_section_group.setExclusive(True)
+            self.model_section_stack.setCurrentIndex(2)
+            return
+        self.model_section_buttons[key].setChecked(True)
+        self.model_filter = key
+        self.model_section_stack.setCurrentIndex(1 if key == "installed" else 0)
+        if key != "installed":
+            self.rebuild_model_cards()
+
+    def image_card_clicked(self, entry: dict, saved: str) -> None:
+        self.navigate("image")
+        if saved:
+            self.img_model.setCurrentIndex(max(0, self.img_model.findData(saved)))
+        else:
+            self.image_model_download(entry["repo"])
+
     def rebuild_model_cards(self) -> None:
         while self.card_grid.count():
             item = self.card_grid.takeAt(0)
@@ -2019,39 +2064,54 @@ class MainWindow(QMainWindow):
                 widget.hide()
                 widget.setParent(None)
                 widget.deleteLater()
-        fits = {entry["key"]: self.entry_fit(entry) for entry in MODEL_CATALOG}
-        recommended = ""
-        for entry in MODEL_CATALOG:
-            if fits[entry["key"]] == "ok":
-                recommended = entry["key"]
-        for index, entry in enumerate(MODEL_CATALOG):
-            saved = self.saved_file_for(entry)
-            fit = fits[entry["key"]]
-            card = ModelCard(lambda e=entry, f=saved: self.catalog_card_clicked(e, f))
-            card.setProperty("rec", "true" if entry["key"] == recommended else "false")
-            box = QVBoxLayout(card)
-            box.setContentsMargins(16, 14, 16, 14)
-            box.setSpacing(8)
-            name = QLabel(entry["name"])
-            name.setObjectName("CardTitle")
-            box.addWidget(name)
-            tags = QHBoxLayout()
-            tags.setSpacing(5)
-            if entry["key"] == recommended:
-                tags.addWidget(make_tag("추천", "rec"))
-            tags.addWidget(make_tag(f"약 {entry['gb']:.1f} GB"))
-            if fit:
-                tags.addWidget(make_tag({"ok": "실행 가능", "low": "사양 부족 가능", "bad": "실행 불가"}[fit],
-                                        {"ok": "ok", "low": "warn", "bad": "bad"}[fit]))
-            tags.addWidget(make_tag("저장됨" if saved else "미다운로드", "ok" if saved else ""))
-            tags.addStretch(1)
-            box.addLayout(tags)
-            info = QLabel(f"{entry['desc']}\n언어: {entry['lang']}")
-            info.setObjectName("Muted")
-            info.setWordWrap(True)
-            box.addWidget(info)
-            box.addStretch(1)
-            self.card_grid.addWidget(card, index // 2, index % 2)
+        row = 0
+
+        def section(title: str, entries, image: bool) -> None:
+            nonlocal row
+            label = QLabel(title)
+            label.setObjectName("Section")
+            self.card_grid.addWidget(label, row, 0, 1, 2)
+            row += 1
+            fits = {entry["key"]: self.entry_fit(entry) for entry in entries}
+            recommended = "" if image else next((e["key"] for e in reversed(entries) if fits[e["key"]] == "ok"), "")
+            images = list_image_models() if image else []
+            for index, entry in enumerate(entries):
+                if image:
+                    token = re.sub(r"[^a-z0-9]", "", entry["repo"].split("/")[-1].lower().replace("-gguf", ""))
+                    saved = next((str(p) for p in images if token in re.sub(r"[^a-z0-9]", "", p.name.lower())), "")
+                    card = ModelCard(lambda e=entry, f=saved: self.image_card_clicked(e, f))
+                else:
+                    saved = self.saved_file_for(entry)
+                    card = ModelCard(lambda e=entry, f=saved: self.catalog_card_clicked(e, f))
+                box = QVBoxLayout(card)
+                box.setContentsMargins(16, 14, 16, 14)
+                box.setSpacing(6)
+                head = QHBoxLayout()
+                head.setSpacing(8)
+                name = QLabel(entry["name"])
+                name.setObjectName("CardTitle")
+                head.addWidget(name)
+                badge = ("설치됨" if saved else "이 기기에선 어려움" if fits[entry["key"]] in ("low", "bad")
+                         else "추천" if entry["key"] == recommended else "")
+                if badge:
+                    head.addWidget(make_tag(badge))
+                head.addStretch(1)
+                box.addLayout(head)
+                size = f"{entry['gb']:.1f}GB" if entry["gb"] >= 1 else f"{entry['gb'] * 1000:.0f}MB"
+                meta = QLabel(f"{size} · {entry['lang']}")
+                meta.setObjectName("Muted")
+                box.addWidget(meta)
+                desc = QLabel(entry["desc"])
+                desc.setObjectName("Desc")
+                desc.setWordWrap(True)
+                box.addWidget(desc)
+                self.card_grid.addWidget(card, row + index // 2, index % 2)
+            row += (len(entries) + 1) // 2
+
+        if self.model_filter in ("all", "chat"):
+            section("대화", MODEL_CATALOG, False)
+        if self.model_filter in ("all", "image"):
+            section("이미지 생성", IMAGE_CATALOG, True)
 
     def catalog_card_clicked(self, entry: dict, saved_file: str) -> None:
         if saved_file:
