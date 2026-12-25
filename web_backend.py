@@ -65,6 +65,17 @@ class DesktopAPI:
                 defaults.update({k: saved[k] for k in defaults if k in saved})
         except (OSError, ValueError):
             pass
+        try:
+            rows = self.db.execute("SELECT key,value FROM settings").fetchall()
+            stored = {row["key"]: row["value"] for row in rows}
+            if "theme" in stored:
+                defaults["theme"] = stored["theme"]
+            for key, cast in (("ctx", int), ("max_tokens", int), ("temperature", float)):
+                raw = stored.get("tune_" + key)
+                if raw is not None:
+                    defaults[key] = cast(raw)
+        except (sqlite3.Error, TypeError, ValueError):
+            pass
         engine.TUNING.update({k: defaults[k] for k in ("ctx", "max_tokens", "temperature")})
         return defaults
 
@@ -73,6 +84,11 @@ class DesktopAPI:
         temp = self._settings_path.with_suffix(".tmp")
         temp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temp, self._settings_path)
+        with self._db_lock:
+            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("theme", self.settings["theme"]))
+            for key in ("ctx", "max_tokens", "temperature"):
+                self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("tune_" + key, str(self.settings[key])))
+            self.db.commit()
 
     def render_markdown(self, content):
         return MARKDOWN.render(str(content or ""))
