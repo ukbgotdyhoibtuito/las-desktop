@@ -1431,7 +1431,8 @@ class MainWindow(QMainWindow):
         if not repo:
             self.img_dl_text.setText("저장소 주소를 확인하세요. 예: 사용자/모델")
             return
-        if self.img_dl is not None:
+        catalog = getattr(self, "img_catalog_worker", None)
+        if self.img_dl is not None or (catalog is not None and catalog.isRunning()):
             return
         self.img_dl_text.setText("파일 목록을 확인하는 중…")
         self.img_dl_bar.setRange(0, 0)

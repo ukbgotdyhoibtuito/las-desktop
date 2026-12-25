@@ -379,6 +379,8 @@ class ModelDownloadWorker(QThread):
                     self.progress.emit(percent, f"다운로드 중 · {done / (1024 ** 3):.2f} GB")
             if self.cancel_event.is_set():
                 raise InterruptedError("다운로드를 취소했습니다.")
+            if total and done < total:
+                raise RuntimeError("연결이 끊겨 파일을 끝까지 받지 못했습니다. 다시 시도해 주세요.")
             if not partial.exists() or partial.stat().st_size == 0:
                 raise RuntimeError("다운로드 파일이 비어 있습니다.")
             os.replace(partial, target)
