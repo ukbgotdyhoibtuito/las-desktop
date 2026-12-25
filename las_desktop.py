@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, QPoint, QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
@@ -34,7 +34,6 @@ from imagegen_runtime import (
     engine_available, list_image_models, pick_image_file,
 )
 from app_icon import make_brand_icon
-from ui_zoom import fit_widget, scale_css, zoom_for
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
@@ -332,18 +331,9 @@ QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
 QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
 QPushButton#More:hover{color:@text;}
 QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
-QFrame#Flat QComboBox{background:@field;border:1px solid @fieldLine;border-radius:14px;padding:3px 28px 3px 14px;font-size:14px;min-height:22px;}
-QFrame#Flat QComboBox:hover{background:@fieldHover;}
-QFrame#Flat QPushButton{background:@fieldHover;border:1px solid @fieldLine;border-radius:14px;padding:3px 16px;min-height:22px;font-size:14px;font-weight:600;}
-QFrame#Flat QPushButton:hover{border-color:@muted;}
-QFrame#Flat QPushButton#Primary{background:@accent;border-color:@accent;color:#ffffff;}
-QFrame#Flat QPushButton:disabled{color:@muted;}
-QFrame#Flat QPushButton#Primary:disabled{background:@fieldHover;border-color:@fieldLine;color:@muted;}
-QFrame#Flat QLabel#MaskedPath{background:@field;border:1px solid @fieldLine;border-radius:14px;padding:4px 14px;}
-QFrame#Dialog QLineEdit{background:@field;border:1px solid @fieldLine;border-radius:10px;}
-/* 설정 팝업 버튼: 과도한 높이와 캡슐형 곡률 방지 */
-QFrame#Flat QPushButton{border-radius:10px;padding:2px 14px;min-height:20px;}
-QFrame#Flat QPushButton#Primary{border-radius:10px;padding:2px 14px;min-height:20px;}
+QFrame#Flat QComboBox{background:transparent;border:0;border-radius:10px;padding:6px 26px 6px 10px;font-size:14px;}
+QFrame#Flat QComboBox:hover{background:@tn;}
+QFrame#Flat QPushButton{min-height:30px;border-radius:10px;font-size:13px;}
 /* END WEB-AGENT */
 """
 
@@ -373,10 +363,6 @@ def build_qss(theme: str, arrow_url: str) -> str:
         badSoft=over(colors["danger"], bg, 0.14), accSoft2=over(colors["accent"], bg, 0.14),
     )
     colors["webSide"] = over(text, bg, 0.03)
-    # 설정창 입력칸·버튼은 창 배경과 확실히 구분되게
-    colors["field"] = over(text, colors["surface"], 0.09)
-    colors["fieldHover"] = over(text, colors["surface"], 0.13)
-    colors["fieldLine"] = over(text, colors["surface"], 0.18)
     css = QSS_TEMPLATE
     for key in sorted(colors, key=len, reverse=True):
         css = css.replace("@" + key, colors[key])
@@ -713,11 +699,6 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Local AI Studio")
         self.resize(1080, 740)
         self.setMinimumSize(780, 520)
-        self.zoom = 1.0
-        self.zoom_timer = QTimer(self)
-        self.zoom_timer.setSingleShot(True)
-        self.zoom_timer.setInterval(120)
-        self.zoom_timer.timeout.connect(self.update_zoom)
         self.theme = self.setting("theme", "dark")
         self.hardware = None
         self.bench_worker = None
@@ -726,7 +707,6 @@ class MainWindow(QMainWindow):
         self.search_worker = None
         self.load_tuning()
         self.build()
-        QApplication.instance().installEventFilter(self)
         self._build_artifact_panel()
         self.apply_theme()
         self.refresh_chats()
@@ -1200,11 +1180,9 @@ class MainWindow(QMainWindow):
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
         # QPlainTextEdit 의 문서 높이는 px 가 아니라 줄 수다
-        low, high = round(40 * self.zoom), round(168 * self.zoom)
-        self.input.setMaximumHeight(high)
-        height = max(low, min(high, document_height * self.input.fontMetrics().lineSpacing() + round(18 * self.zoom)))
+        height = max(40, min(168, document_height * self.input.fontMetrics().lineSpacing() + 18))
         self.input.setFixedHeight(height)
-        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height == high
+        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height == 168
                                               else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def scroll_to_bottom(self) -> None:
@@ -2043,17 +2021,20 @@ class MainWindow(QMainWindow):
             for frame in page_widget.findChildren(QFrame, "Card"):
                 frame.setObjectName("Flat")
                 frame.layout().setContentsMargins(0, 8, 0, 8)
-                # 항목 위아래 10px, 남는 높이로 벌어지지 않게 (구분선 없이 채운 입력칸·버튼으로 구분)
+                # 웹의 .fld: 위아래 12px, 항목마다 아래 구분선, 남는 높이로 벌어지지 않게
                 frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
                 box = frame.layout()
                 box.setSpacing(0)
                 for i in reversed(range(1, box.count())):
                     row = box.itemAt(i).layout()
                     if row is not None:
-                        row.setContentsMargins(0, 10, 0, 10)
+                        row.setContentsMargins(0, 12, 0, 12)
+                        line = QFrame()
+                        line.setObjectName("Line")
+                        box.insertWidget(i + 1, line)
             page_widget.layout().setSpacing(16)
             for combo in page_widget.findChildren(QComboBox):
-                combo.setMinimumWidth(150)  # 입력칸 폭을 맞춘다
+                combo.setMinimumWidth(0)
                 combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             index = self.settings_stack.addWidget(page_widget)
             button = QPushButton("  " + label)
@@ -2235,25 +2216,6 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "settings_page"):
             self.settings_page.setGeometry(self.centralWidget().rect())
-        if hasattr(self, "zoom_timer"):
-            self.zoom_timer.start()
-
-    def update_zoom(self) -> None:
-        zoom = zoom_for(self.width(), self.height())
-        if zoom == self.zoom:
-            return
-        self.zoom = zoom
-        self.apply_theme()
-        # 스타일시트에서만 배율을 적용한다. 위젯의 고정/최소/최대 크기까지
-        # 별도로 곱하면 QSS 배율과 중복되어 전체 화면에서 버튼과 간격이 과도해진다.
-        self.fit_input_height()
-
-    def eventFilter(self, obj, event) -> bool:
-        # 배율이 적용된 뒤에 새로 생기는 말풍선·메뉴·목록도 같은 배율로
-        if (event.type() == QEvent.Type.Show and self.zoom != 1 and isinstance(obj, QWidget)
-                and obj is not self and obj is not getattr(self, "input", None)):
-            fit_widget(obj, self.zoom)
-        return False
 
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
@@ -2297,12 +2259,12 @@ class MainWindow(QMainWindow):
             palette.setColor(role, QColor(colors[key]))
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
-        app.setStyleSheet(scale_css(build_qss(theme, arrow), self.zoom))
+        app.setStyleSheet(build_qss(theme, arrow))
         for button, key in zip(self.settings_nav, ("look", "settings", "data", "update")):
             button.setIcon(nav_icon(key, colors["text"]))
         for key in ("image", "library", "models", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
-        app.setFont(QFont("Pretendard", round(10 * self.zoom)))
+        app.setFont(QFont("Pretendard", 10))
         self.setWindowIcon(make_app_icon(theme))
         style_title_bar(self, theme)
 

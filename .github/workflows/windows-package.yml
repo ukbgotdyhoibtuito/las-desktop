@@ -22,7 +22,6 @@ on:
       - "imagegen_runtime.py"
       - "updater.py"
       - "app_icon.py"
-      - "ui_zoom.py"
       - "scripts/prepare-engine.ps1"
       - "assets/**"
       - "scripts/prepare-sd.ps1"
