@@ -314,7 +314,8 @@ class DesktopAPI:
         items = []
         for item in payload.get("siblings", []):
             name = item.get("rfilename", "")
-            if name.lower().endswith(".gguf") and not re.search(r"-\d{5}-of-\d{5}\.gguf$", name, re.I):
+            allowed = (".gguf", ".safetensors", ".ckpt") if image else (".gguf",)
+            if name.lower().endswith(allowed) and (image or not re.search(r"-\d{5}-of-\d{5}\.gguf$", name, re.I)):
                 size = item.get("size") or (item.get("lfs") or {}).get("size") or 0
                 items.append({"name": name, "size": size})
         return {"items": sorted(items, key=lambda x: x["name"].casefold())}
