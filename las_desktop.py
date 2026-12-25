@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
 from engine_runtime import (
@@ -295,6 +295,15 @@ QFrame#Flat{background:transparent;border:0;border-radius:0;}
 QFrame#Flat QLabel{font-size:14px;}
 QFrame#Flat QLabel#CardTitle{font-weight:700;}
 QFrame#Flat QLabel#Muted{font-size:12px;}
+QLabel#H2{font-size:22px;font-weight:700;}
+QFrame#Toggle{background:@tn;border:0;border-radius:12px;}
+QFrame#Toggle QPushButton#ViewToggle{background:transparent;border:0;border-radius:9px;min-width:34px;max-width:34px;min-height:30px;max-height:30px;padding:0;font-size:15px;}
+QFrame#Toggle QPushButton#ViewToggle:checked{background:@hv9;color:@text;}
+QLineEdit#Search{background:@sf;border:1px solid @border;border-radius:12px;padding:0 10px;font-size:14px;}
+QPushButton#Tab{background:transparent;border:0;border-radius:17px;min-height:34px;max-height:34px;padding:0 14px;font-size:14px;color:@muted;}
+QPushButton#Tab:hover{color:@text;}
+QPushButton#Tab:checked{background:@hv9;color:@text;font-weight:600;}
+QLabel#EmptyState{color:@muted;font-size:14px;}
 /* END WEB-AGENT */
 """
 
@@ -923,121 +932,115 @@ class MainWindow(QMainWindow):
     def library_page(self) -> QWidget:
         page = QWidget()
         page.setObjectName("Page")
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(26, 18, 26, 18)
-        outer.setSpacing(12)
-
-        content = QWidget()
-        content.setMaximumWidth(1100)
-        outer.addStretch(1)
-        outer.addWidget(content, 100)
-        outer.addStretch(1)
-        root = QVBoxLayout(content)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(12)
+        root = QVBoxLayout(page)
+        root.setContentsMargins(26, 6, 26, 0)
+        root.setSpacing(0)
 
         header = QHBoxLayout()
+        header.setContentsMargins(0, 6, 0, 10)
         header.setSpacing(10)
         title = QLabel("라이브러리")
-        title.setObjectName("Title")
+        title.setObjectName("H2")
         header.addWidget(title)
         header.addStretch(1)
+        toggle = QFrame()
+        toggle.setObjectName("Toggle")
+        toggle.setFixedHeight(38)
+        toggle_row = QHBoxLayout(toggle)
+        toggle_row.setContentsMargins(3, 0, 3, 0)
+        toggle_row.setSpacing(2)
+        self.lib_view_group = QButtonGroup(self)
+        self.lib_view_grid = QPushButton("▦")
+        self.lib_view_grid.setToolTip("격자 보기")
+        self.lib_view_list = QPushButton("☰")
+        self.lib_view_list.setToolTip("목록 보기")
+        for button, mode in ((self.lib_view_grid, "grid"), (self.lib_view_list, "list")):
+            button.setObjectName("ViewToggle")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, m=mode: self.set_library_view(m))
+            self.lib_view_group.addButton(button)
+            toggle_row.addWidget(button)
+        self.lib_view_grid.setChecked(True)
+        header.addWidget(toggle)
         self.lib_search = QLineEdit()
+        self.lib_search.setObjectName("Search")
         self.lib_search.setPlaceholderText("라이브러리 검색")
         self.lib_search.setClearButtonEnabled(True)
         self.lib_search.setFixedSize(240, 38)
         self.lib_search.textChanged.connect(self.filter_library)
         header.addWidget(self.lib_search)
-
-        self.lib_view_group = QButtonGroup(self)
-        self.lib_view_group.setExclusive(True)
-        self.lib_view_grid = QPushButton("▦")
-        self.lib_view_grid.setToolTip("격자 보기")
-        self.lib_view_list = QPushButton("☰")
-        self.lib_view_list.setToolTip("목록 보기")
-        for button in (self.lib_view_grid, self.lib_view_list):
-            button.setObjectName("ViewToggle")
-            button.setCheckable(True)
-            button.setFixedSize(36, 36)
-            self.lib_view_group.addButton(button)
-            header.addWidget(button)
-        self.lib_view_grid.setChecked(True)
-        self.lib_view_grid.clicked.connect(lambda: self.set_library_view("grid"))
-        self.lib_view_list.clicked.connect(lambda: self.set_library_view("list"))
         root.addLayout(header)
 
         tab_row = QHBoxLayout()
-        tab_row.setSpacing(5)
+        tab_row.setContentsMargins(0, 2, 0, 12)
+        tab_row.setSpacing(4)
         self.lib_group = QButtonGroup(self)
-        self.lib_group.setExclusive(True)
-        self.lib_tabs = []
-        for index, label in enumerate(("이미지", "작업공간 파일")):
+        self.lib_kind = ""
+        for label, kind in (("모두", ""), ("이미지", "image"), ("웹페이지", "web"), ("문서", "doc")):
             chip = QPushButton(label)
-            chip.setObjectName("Chip")
+            chip.setObjectName("Tab")
             chip.setCheckable(True)
-            chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            chip.clicked.connect(lambda checked=False, i=index: self.lib_stack.setCurrentIndex(i))
+            chip.setChecked(not kind)
+            chip.clicked.connect(lambda checked=False, k=kind: self.set_library_kind(k))
             self.lib_group.addButton(chip)
-            self.lib_tabs.append(chip)
             tab_row.addWidget(chip)
-        self.lib_tabs[0].setChecked(True)
         tab_row.addStretch(1)
-        self.lib_count = QLabel("")
-        self.lib_count.setObjectName("Muted")
-        tab_row.addWidget(self.lib_count)
-        refresh = QPushButton("새로고침")
-        refresh.setObjectName("Quiet")
-        refresh.clicked.connect(lambda checked=False: self.refresh_library())
-        tab_row.addWidget(refresh)
-        open_folder = QPushButton("폴더 열기")
-        open_folder.setObjectName("Quiet")
-        open_folder.clicked.connect(lambda checked=False: self.open_library_folder())
-        tab_row.addWidget(open_folder)
         root.addLayout(tab_row)
 
-        self.lib_stack = QStackedWidget()
+        self.lib_empty = QLabel("아직 파일이 없어요\n대화의 파일과 AI가 만든 결과가 모여요")
+        self.lib_empty.setObjectName("EmptyState")
+        self.lib_empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.lib_empty.setContentsMargins(0, 90, 0, 0)
+        root.addWidget(self.lib_empty, 1)
+
+        self.lib_content = QWidget()
+        content = QHBoxLayout(self.lib_content)
+        content.setContentsMargins(0, 0, 0, 12)
+        content.setSpacing(12)
         self.lib_images = QListWidget()
         self.lib_images.setObjectName("LibraryGrid")
-        self.lib_images.setViewMode(QListWidget.ViewMode.IconMode)
-        self.lib_images.setIconSize(QSize(156, 116))
-        self.lib_images.setGridSize(QSize(184, 166))
-        self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.lib_images.setMovement(QListWidget.Movement.Static)
-        self.lib_images.setSpacing(10)
-        self.lib_images.setWordWrap(True)
         self.lib_images.setUniformItemSizes(True)
         self.lib_images.itemDoubleClicked.connect(self.open_library_item)
-        self.lib_stack.addWidget(self.lib_images)
-
-        file_panel = QWidget()
-        file_layout = QHBoxLayout(file_panel)
-        file_layout.setContentsMargins(0, 0, 0, 0)
-        file_layout.setSpacing(12)
-        self.lib_files = QListWidget()
-        self.lib_files.setObjectName("LibraryFiles")
-        self.lib_files.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
-        self.lib_files.itemDoubleClicked.connect(self.open_workspace_file)
-        file_layout.addWidget(self.lib_files, 2)
+        self.lib_images.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
+        self.lib_images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.lib_images.customContextMenuRequested.connect(self.library_menu)
+        content.addWidget(self.lib_images, 3)
         self.lib_preview = QPlainTextEdit()
         self.lib_preview.setObjectName("LibraryPreview")
         self.lib_preview.setReadOnly(True)
-        self.lib_preview.setPlaceholderText("파일을 선택하면 미리보기가 표시됩니다.")
-        file_layout.addWidget(self.lib_preview, 3)
-        self.lib_stack.addWidget(file_panel)
-        root.addWidget(self.lib_stack, 1)
-
+        self.lib_preview.hide()
+        content.addWidget(self.lib_preview, 2)
+        root.addWidget(self.lib_content, 1)
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
 
+    def set_library_kind(self, kind: str) -> None:
+        self.lib_kind = kind
+        self.filter_library()
+
     def filter_library(self) -> None:
-        query = self.lib_search.text().strip().casefold() if hasattr(self, "lib_search") else ""
-        for listing in (getattr(self, "lib_images", None), getattr(self, "lib_files", None)):
-            if listing is None:
-                continue
-            for index in range(listing.count()):
-                item = listing.item(index)
-                item.setHidden(bool(query) and query not in item.text().casefold())
+        query = self.lib_search.text().strip().casefold()
+        shown = 0
+        for index in range(self.lib_images.count()):
+            item = self.lib_images.item(index)
+            visible = (not query or query in item.text().casefold()) and (
+                not self.lib_kind or item.data(Qt.ItemDataRole.UserRole + 1) == self.lib_kind)
+            item.setHidden(not visible)
+            shown += visible
+        self.lib_empty.setVisible(not shown)
+        self.lib_content.setVisible(bool(shown))
+
+    def library_menu(self, pos) -> None:
+        item = self.lib_images.itemAt(pos)
+        if item is None:
+            return
+        path = Path(item.data(Qt.ItemDataRole.UserRole))
+        menu = QMenu(self)
+        menu.addAction("열기", lambda: self.open_library_item(item))
+        menu.addAction("폴더 열기", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent))))
+        menu.exec(self.lib_images.viewport().mapToGlobal(pos))
 
     def set_library_view(self, mode: str) -> None:
         if not hasattr(self, "lib_images"):
@@ -1062,82 +1065,55 @@ class MainWindow(QMainWindow):
     def refresh_library(self) -> None:
         image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
         self.lib_images.clear()
-        images = []
+        self.lib_preview.hide()
+        paths = []
         for folder in (OUTPUT_DIR, DATA / "attachments"):
             if folder.is_dir():
-                images += [path for path in folder.iterdir() if path.is_file() and path.suffix.lower() in image_suffixes]
-        if images:
-            images.sort(key=lambda path: path.stat().st_mtime, reverse=True)
-        for path in images[:200]:
-            pixmap = QPixmap(str(path))
+                paths += [p for p in folder.iterdir() if p.is_file() and not p.is_symlink()]
+        if WORKSPACE.is_dir():
+            count = 0
+            for current, dirs, names in os.walk(WORKSPACE):
+                dirs[:] = [name for name in dirs if name not in SKIP_DIRECTORIES and not name.startswith(".")]
+                found = [Path(current) / name for name in names]
+                paths += [p for p in found if not p.is_symlink()]
+                count += len(found)
+                if count >= 500:
+                    break
+        paths.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for path in paths[:500]:
+            suffix = path.suffix.lower()
+            kind = "image" if suffix in image_suffixes else ("web" if suffix in {".html", ".htm"} else "doc")
             item = QListWidgetItem(path.name)
+            pixmap = QPixmap(str(path)) if kind == "image" else QPixmap()
             if not pixmap.isNull():
                 item.setIcon(QIcon(pixmap.scaled(
-                    150, 110, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+                    156, 116, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+            else:
+                item.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
             item.setData(Qt.ItemDataRole.UserRole, str(path))
-            item.setSizeHint(QSize(166, 150))
+            item.setData(Qt.ItemDataRole.UserRole + 1, kind)
             self.lib_images.addItem(item)
-        self.lib_files.clear()
-        self.lib_preview.clear()
-        files = []
-        if WORKSPACE.is_dir():
-            root = WORKSPACE.resolve()
-            for current, dirs, names in os.walk(root):
-                dirs[:] = [name for name in dirs if name not in SKIP_DIRECTORIES and not name.startswith(".")]
-                for name in names:
-                    target = Path(current) / name
-                    if not target.is_symlink():
-                        files.append(target.relative_to(root).as_posix())
-                if len(files) >= 500:
-                    break
-        for relative in sorted(files)[:500]:
-            self.lib_files.addItem(relative)
-        self.lib_count.setText(f"이미지 {len(images)}개 · 파일 {len(files)}개")
+        self.set_library_view("grid" if self.lib_view_grid.isChecked() else "list")
         self.filter_library()
-        self.set_library_view("grid")
 
     def preview_library_file(self, item) -> None:
-        if item is None:
-            self.lib_preview.clear()
+        path = Path(item.data(Qt.ItemDataRole.UserRole)) if item else None
+        if not path or path.suffix.lower() not in TEXT_EXTENSIONS:
+            self.lib_preview.hide()
             return
-        target = (WORKSPACE / item.text()).resolve()
         try:
-            target.relative_to(WORKSPACE.resolve())
-            if target.suffix.lower() not in TEXT_EXTENSIONS:
-                self.lib_preview.setPlainText("미리보기를 지원하지 않는 파일 형식입니다.")
-            elif target.stat().st_size > 256 * 1024:
+            if path.stat().st_size > 256 * 1024:
                 self.lib_preview.setPlainText("파일이 커서 미리보기를 생략했습니다. (256KB 초과)")
             else:
-                self.lib_preview.setPlainText(target.read_text(encoding="utf-8", errors="replace"))
-        except (ValueError, OSError) as exc:
+                self.lib_preview.setPlainText(path.read_text(encoding="utf-8", errors="replace"))
+        except OSError as exc:
             self.lib_preview.setPlainText(f"열 수 없습니다: {exc}")
-
-    def open_workspace_file(self, item: QListWidgetItem) -> None:
-        if item is None:
-            return
-        try:
-            root = WORKSPACE.resolve()
-            candidate = WORKSPACE / item.text()
-            if candidate.is_symlink():
-                raise ValueError("심볼릭 링크는 열 수 없습니다.")
-            target = candidate.resolve(strict=True)
-            target.relative_to(root)
-            if not target.is_file():
-                raise ValueError("파일이 아닙니다.")
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
-                raise OSError("기본 앱으로 파일을 열지 못했습니다.")
-        except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "작업공간 파일", f"파일을 열 수 없습니다: {exc}")
+        self.lib_preview.show()
 
     def open_library_item(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.ItemDataRole.UserRole)
-        if path:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-
-    def open_library_folder(self) -> None:
-        folder = DATA / "attachments" if self.lib_stack.currentIndex() == 0 else WORKSPACE
-        folder.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        if path and not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
+            QMessageBox.warning(self, "라이브러리", "기본 앱으로 파일을 열지 못했습니다.")
 
     def load_tuning(self) -> None:
         for key, cast in (("ctx", int), ("max_tokens", int), ("temperature", float)):
