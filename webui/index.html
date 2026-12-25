@@ -1,69 +1,43 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>✳ Local AI Studio</title><link rel="stylesheet" href="style.css"></head>
-<body><div id="app" class="ag">
-<aside class="as" id="sidebar">
-  <div class="lgo"><i>✳</i> Local AI Studio</div>
-  <button class="new-chat" id="newChat">＋ 새 채팅</button>
-  <div class="sn2">
-    <button class="ni nav active" id="nchat" data-page="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>대화</button>
-    <button class="ni nav" id="nagent" data-page="agent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>에이전트</button>
-  </div>
-  <div class="cl" id="chatHistory"></div>
-  <div class="sn2 sidebottom">
-    <div class="engine-state"><i id="engineDot"></i><span id="engineLabel">모델 확인 중</span></div>
-    <button class="ni nav" id="nimage" data-page="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>이미지 생성</button>
-    <button class="ni nav" id="nl" data-page="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>라이브러리</button>
-    <button class="ni nav" id="nmm" data-page="models"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/></svg>모델 관리</button>
-    <button class="ni nav" id="me" data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg>설정</button>
-  </div>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local AI Studio</title><link rel="stylesheet" href="style.css"></head>
+<body><div id="app"><div class="ag">
+<aside class="as" id="as">
+<div class="lgo"><i>✳</i> Local AI Studio <small class="xp">Beta</small></div>
+<button class="btn" id="newChat">＋ 새 채팅</button>
+<div class="cl" id="chatHistory"></div>
+<div class="sn2">
+<div class="engine-state"><span id="engineDot"></span> <span id="engineLabel">모델 확인 중</span></div>
+<button class="ni nav" id="nagent" data-page="agent">에이전트</button>
+<button class="ni nav" id="nimage" data-page="image">이미지 생성</button>
+<button class="ni nav" id="nl" data-page="library">라이브러리</button>
+<button class="ni nav" id="nmm" data-page="models">모델 관리</button>
+<div class="nsep"></div>
+<button class="ni nav" id="me" data-page="settings">설정</button>
+</div>
 </aside>
 <main class="am">
-  <div class="top"><h1 id="pageTitle" class="grow">대화</h1><span id="activeModel">모델 미실행</span><button id="refreshState" title="새로고침" aria-label="새로고침"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-1"/></svg></button></div>
-  <section class="page active" id="page-chat">
-    <div class="chat-area" id="chatArea"><div class="welcome" id="welcome"><div class="lgo"><i>✳</i> Local AI Studio</div><h2>무엇을 도와드릴까요?</h2><p>모델을 실행한 뒤 로컬에서 대화를 시작하세요.</p><div class="suggestions"><button data-prompt="이 앱의 주요 기능을 간단히 설명해 줘.">앱 기능 알아보기</button><button data-prompt="복잡한 개념을 쉽게 설명해 줘.">개념 쉽게 설명하기</button><button data-prompt="이 코드를 검토하고 개선점을 알려 줘.">코드 검토하기</button></div></div><div id="messages"></div></div>
-    <div class="composer-wrap"><div id="attachments"></div>
-      <div class="comp">
-        <div class="plus-wrap"><button class="circ" id="plusMenuButton" title="첨부 및 도구" aria-label="첨부 및 도구">＋</button><div class="plus-menu" id="plusMenu" hidden><button id="attachImage"><span>▧</span> 이미지 첨부</button><button id="screenCapture"><span>⌗</span> 화면 영역 캡처</button></div></div>
-        <input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp" hidden>
-        <textarea id="prompt" rows="1" placeholder="메시지를 입력하세요"></textarea>
-        <button id="sendBtn" class="circ" title="전송">↑</button>
-      </div><small>AI는 실수할 수 있어요.</small>
-    </div>
-  </section>
-  <section class="page" id="page-models">
-    <div class="section-head"><div><h2>모델 관리</h2><p>대화 모델을 설치하고 실행합니다.</p></div><button id="stopModel" class="secondary">모델 중지</button></div>
-    <div class="card"><b>설치된 모델</b><div id="modelList"></div><div class="row"><label>비전 인코더 (선택)<select id="projectorSelect"><option value="">사용 안 함</option></select></label><button class="primary" id="startModel">선택한 모델 실행</button></div></div>
-    <div class="card"><b>모델 검색</b><div class="row"><input id="modelQuery" placeholder="모델 이름 또는 키워드"><button id="searchModels" class="primary">검색</button></div><div id="searchResults"></div><div class="row"><input id="repoId" placeholder="Hugging Face 저장소 · 사용자/모델"><button id="loadRepo" class="secondary">파일 불러오기</button></div><div id="repoFiles"></div></div>
-    <div class="card"><b>기기 정보</b><div id="hardwareInfo" class="sub"></div></div>
-  </section>
-  <section class="page" id="page-image">
-    <div class="section-head"><div><h2>이미지 생성</h2><p>로컬 이미지 모델로 이미지를 생성합니다.</p></div></div>
-    <div class="two image-layout">
-      <div class="card pa"><b>생성 설정</b><label>이미지 모델<select id="imageModel"><option value="">설치된 모델 선택</option></select></label><div id="imageModelList"></div>
-        <label>프롬프트<textarea id="imagePrompt" rows="4" placeholder="생성할 이미지를 설명하세요."></textarea></label>
-        <label>제외할 요소 (선택)<textarea id="negativePrompt" rows="2"></textarea></label>
-        <div class="row"><label>너비<input id="imageWidth" type="number" value="512" min="256" max="1024" step="64"></label><label>높이<input id="imageHeight" type="number" value="512" min="256" max="1024" step="64"></label></div>
-        <div class="row"><label>단계<input id="imageSteps" type="number" value="20" min="1" max="60"></label><label>CFG<input id="imageCfg" type="number" value="7" min="0" max="20" step=".5"></label></div>
-        <button id="generateImage" class="primary wide">이미지 생성</button>
-      </div>
-      <div class="card ga"><b>이미지 모델 다운로드</b><div class="row"><input id="imageRepoId" placeholder="Hugging Face 저장소 · 사용자/모델"><button id="loadImageRepo" class="secondary">파일 불러오기</button></div><div id="imageRepoFiles"></div></div>
-      <div class="card ra"><b>생성 결과</b><div id="imageOutput" class="placeholder">생성된 이미지는 라이브러리에 저장됩니다.</div></div>
-    </div>
-  </section>
-  <section class="page" id="page-library">
-    <div class="section-head"><div><h2>라이브러리</h2><p>생성된 이미지와 결과 파일</p></div><button id="refreshLibrary" class="secondary">새로고침</button></div><div id="libraryGrid" class="library-grid"></div>
-  </section>
-  <section class="page" id="page-agent">
-    <div class="agent-wrap"><div class="section-head"><div><h2>에이전트</h2><p>로컬 모델이 작업공간 파일과 메모리를 다룹니다. 변경 작업은 실행 전에 승인을 요청합니다.</p></div></div><div id="agentMessages" class="agent-messages"></div><div id="agentStatus" class="agent-status">작업을 요청하면 에이전트가 계획을 세웁니다.</div><div class="agent-composer"><textarea id="agentPrompt" rows="2" placeholder="작업공간에서 할 일을 요청하세요"></textarea><div class="row"><button id="agentStop" class="secondary">중지</button><button id="agentSend" class="primary">실행</button></div></div></div>
-    <div class="approval-modal" id="approvalModal" hidden><div class="approval-card"><div class="eyebrow">USER APPROVAL</div><h2 id="approvalTitle">작업 승인</h2><p id="approvalTarget"></p><div id="approvalImpact" class="approval-impact"></div><pre id="approvalDetail"></pre><div class="row"><button id="denyApproval" class="secondary">거부</button><button id="allowApproval" class="primary">허용</button></div></div></div>
-  </section>
-  <section class="page" id="page-settings">
-    <div class="settings-card"><div class="section-head"><div><h2>설정</h2><p>앱 표시와 로컬 모델 동작</p></div><button class="close-settings" id="closeSettings" aria-label="설정 닫기">×</button></div>
-      <div class="panel"><label>테마<select id="theme"><option value="dark">다크</option><option value="light">라이트</option><option value="system">시스템</option></select></label><div class="row"><label>컨텍스트 길이<input id="ctx" type="number"></label><label>최대 생성 토큰<input id="maxTokens" type="number"></label></div><label>Temperature<input id="temperature" type="number" step=".1"></label><button id="saveSettings" class="primary">설정 저장</button></div>
-      <div class="update"><div><b>업데이트</b><p id="updateText">새 버전이 있는지 확인해요. 대화·모델·설정은 그대로 둡니다.</p></div><button id="updateBtn">업데이트 확인</button></div>
-    </div>
-  </section>
-</main>
-<div id="toast"></div>
-<div class="capture-modal" id="captureModal" hidden><div class="capture-dialog"><div class="capture-head"><b>화면 영역 선택</b><span>드래그해 캡처할 영역을 선택하세요. 화면 공유는 이 작업 중에만 사용됩니다.</span></div><div class="capture-frame" id="captureFrame"><video id="captureVideo" autoplay muted></video><div id="captureSelection"></div></div><div class="row capture-actions"><button id="cancelCapture" class="secondary">취소</button><button id="confirmCapture" class="primary">선택 영역 첨부</button></div></div></div>
-</div><script src="app.js"></script></body></html>
+<div class="top" style="margin-bottom:2px"><b id="pageTitle">대화</b><span class="grow"></span><span class="sub" id="activeModel">모델 미실행</span><button class="btn ghost" id="refreshState" title="새로고침">↻</button></div>
+<section class="page active" id="page-chat">
+<div id="chatArea"><div class="empty" id="welcome"><div class="lgo"><i>✳</i> Local AI Studio</div><h2>무엇을 도와드릴까요?</h2><div class="chips"><button class="chip" data-prompt="이 앱의 주요 기능을 간단히 설명해 줘.">💻 앱 기능 알아보기</button><button class="chip" data-prompt="복잡한 개념을 쉽게 설명해 줘.">💡 개념 쉽게 설명하기</button><button class="chip" data-prompt="간단한 계산기 웹페이지를 만들어줘">🌐 웹페이지 만들기</button><button class="chip" data-prompt="내가 쓴 글을 자연스럽게 다듬어줘: ">✍️ 글 다듬기</button></div></div><div id="messages"></div></div>
+<div class="composer-wrap"><div id="attachments"></div>
+<div class="comp"><div class="plus-wrap"><button class="circ" id="plusMenuButton" style="background:var(--bg);color:var(--tx);border:1px solid var(--ln)">＋</button><div class="plus-menu" id="plusMenu" hidden><button id="attachImage">이미지 첨부</button><button id="screenCapture">화면 영역 캡처</button></div></div><input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp" hidden><textarea id="prompt" rows="1" placeholder="메시지를 입력하세요"></textarea><button class="circ" id="sendBtn" title="전송">↑</button></div>
+<div class="disc">AI는 실수할 수 있어요.</div></div>
+</section>
+<section class="page" id="page-models"><div class="inner"><div class="lbh"><h2>모델 관리</h2><span class="grow"></span><button class="btn ghost" id="stopModel">모델 중지</button></div>
+<div class="card"><b>설치된 모델</b><div id="modelList"></div><div class="row"><label>비전 인코더 (선택)<select id="projectorSelect"><option value="">사용 안 함</option></select></label><button class="primary" id="startModel">선택한 모델 실행</button></div></div>
+<div class="card"><b>모델 검색</b><div class="row"><input type="text" id="modelQuery" placeholder="모델 이름 또는 키워드"><button id="searchModels" class="primary">검색</button></div><div id="searchResults"></div><div class="row"><input type="text" id="repoId" placeholder="Hugging Face 저장소 · 사용자/모델"><button id="loadRepo" class="secondary">파일 불러오기</button></div><div id="repoFiles"></div></div>
+<div class="card"><b>기기 정보</b><div id="hardwareInfo" class="sub"></div></div></div></section>
+<section class="page" id="page-image"><div class="inner"><div class="lbh"><h2>이미지 생성</h2><span class="grow"></span></div>
+<div class="card"><label>이미지 모델<select id="imageModel"><option value="">설치된 모델 선택</option></select></label><div id="imageModelList"></div><label>프롬프트<textarea id="imagePrompt" rows="4"></textarea></label><label>제외할 요소 (선택)<textarea id="negativePrompt" rows="2"></textarea></label><div class="row"><label>너비<input id="imageWidth" type="number" value="512" min="256" max="1024" step="64"></label><label>높이<input id="imageHeight" type="number" value="512" min="256" max="1024" step="64"></label><label>단계<input id="imageSteps" type="number" value="20" min="1" max="60"></label><label>CFG<input id="imageCfg" type="number" value="7" min="0" max="20" step=".5"></label></div><button id="generateImage" class="primary">이미지 생성</button></div>
+<div class="card"><div id="imageOutput" class="sub">생성된 이미지는 라이브러리에 저장됩니다.</div></div>
+<div class="card"><b>이미지 모델 다운로드</b><div class="row"><input type="text" id="imageRepoId" placeholder="Hugging Face 저장소 · 사용자/모델"><button id="loadImageRepo" class="secondary">파일 불러오기</button></div><div id="imageRepoFiles"></div></div></div></section>
+<section class="page" id="page-library"><div class="inner"><div class="lbh"><h2>라이브러리</h2><span class="grow"></span><button class="btn ghost" id="refreshLibrary">새로고침</button></div><div id="libraryGrid"></div></div></section>
+<section class="page" id="page-agent"><div class="inner"><div class="lbh"><h2>에이전트</h2><span class="grow"></span></div><div id="agentMessages"></div><div id="agentStatus" class="sub">작업을 요청하면 에이전트가 계획을 세웁니다. 파일을 바꾸기 전에는 승인을 요청합니다.</div><textarea id="agentPrompt" rows="3" placeholder="작업공간에서 할 일을 요청하세요"></textarea><div class="row"><button id="agentSend" class="primary">실행</button><button id="agentStop" class="secondary">중지</button></div></div></section>
+<section class="page" id="page-settings"><div class="sbox"><div class="mh sh"><h2>설정</h2><button class="btn ghost" id="closeSettings">✕</button></div><div class="mbody">
+<div class="mh2">화면</div><div class="fld"><b>테마</b><select id="theme"><option value="dark">다크</option><option value="light">라이트</option><option value="system">시스템</option></select></div>
+<div class="mh2">성능 및 모델</div><div class="fld"><b>컨텍스트 길이</b><input id="ctx" type="number"></div><div class="fld"><b>최대 답변 길이</b><input id="maxTokens" type="number"></div><div class="fld"><b>Temperature</b><input id="temperature" type="number" step=".1"></div><div class="fld"><b></b><button id="saveSettings" class="primary">설정 저장</button></div>
+<div class="mh2">업데이트</div><div class="fld"><div><span id="updateText">대화·모델·설정은 그대로 둡니다.</span></div><button class="secondary" id="updateBtn">업데이트 확인</button></div></div></div></section>
+</main></div></div>
+<div class="approval-modal" id="approvalModal" hidden><div class="approval-card"><h2 id="approvalTitle">작업 승인</h2><p id="approvalTarget"></p><div id="approvalImpact"></div><pre id="approvalDetail"></pre><div class="row"><button id="denyApproval" class="secondary">거부</button><button id="allowApproval" class="primary">허용</button></div></div></div>
+<div class="capture-modal" id="captureModal" hidden><div class="capture-dialog"><p>드래그해 캡처할 영역을 선택하세요.</p><div class="capture-frame" id="captureFrame"><video id="captureVideo" autoplay muted></video><div id="captureSelection"></div></div><div class="row"><button id="cancelCapture" class="secondary">취소</button><button id="confirmCapture" class="primary">선택 영역 첨부</button></div></div></div>
+<div id="toast"></div><script src="app.js"></script></body></html>
