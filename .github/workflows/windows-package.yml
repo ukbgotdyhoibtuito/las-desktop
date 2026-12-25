@@ -28,6 +28,10 @@ on:
       - "scripts/prepare-engine.ps1"
       - ".github/workflows/windows-package.yml"
 
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
