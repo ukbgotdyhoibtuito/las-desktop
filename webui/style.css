@@ -18,3 +18,74 @@ body{font-size:15px}
 .panel.update p{margin:4px 0 0;color:var(--sub);font-size:13px}
 #updateBtn{flex:none;border:1px solid var(--ln);background:var(--panel2);border-radius:10px;padding:6px 14px}
 .panel.settings{max-width:none;width:100%}#screenCapture{font-size:0}#screenCapture::before{content:"";display:block;width:17px;height:13px;margin:auto;border:1.8px dashed currentColor;border-radius:3px}
+
+
+/* Web Local AI Studio 디자인 기준 적용 */
+:root{
+  color-scheme:light;
+  --bg:#f6f6f4;--panel:#fff;--panel2:#f0f0ed;
+  --tx:#1c1c1a;--sub:#74746f;--ln:#e3e3df;--ac:#2f5bea;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#141413;--panel:#1e1e1c;--panel2:#252523;
+  --tx:#ececea;--sub:#9a9a94;--ln:#302f2c;--ac:#6b8cff;
+}
+body{font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;letter-spacing:-.01em;text-rendering:auto}
+.shell{background:var(--bg)}
+.sidebar{
+  width:268px;padding:20px 14px 14px;
+  background:color-mix(in srgb,var(--tx) 3%,var(--bg));
+  border-right:1px solid var(--ln);
+}
+.brand{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650;letter-spacing:-.025em;padding:4px 10px 22px}
+.new-chat{border-radius:10px;background:transparent;padding:9px 12px;margin-bottom:18px;font-weight:500}
+.sidebar nav{gap:3px;margin-top:4px}
+.nav{display:flex;align-items:center;gap:10px;border-radius:9px;padding:9px 11px;font-weight:500;color:var(--sub)}
+.nav svg{width:18px;height:18px;flex:none;opacity:.85}
+.nav.active,.nav:hover{background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--tx)}
+.chat-history{margin-top:10px;max-height:48vh}
+.history-item{border-radius:8px;padding:7px 10px;font-size:12.5px}
+.sidebottom{gap:6px}
+.engine-state{padding:9px 10px}
+main{background:var(--bg)}
+header{height:62px;padding:0 28px;border-color:var(--ln)}
+header h1{font-size:17px;font-weight:650}
+header button{border:0;background:transparent;color:var(--sub)}
+.page{padding:22px 30px}
+.chat-area{max-width:760px}
+.welcome{padding:30px 12px}
+.welcome h2{font-size:25px;font-weight:700;letter-spacing:-.035em}
+.welcome p{font-size:13.5px}
+.suggestions{gap:7px;margin-top:20px}
+.suggestions button{border-radius:10px;padding:8px 12px;font-size:12.5px;background:var(--panel);color:var(--tx)}
+#messages{gap:16px;padding:8px 0 24px}
+.message{line-height:1.75}
+.message.user{border-radius:17px 17px 5px 17px;padding:10px 14px}
+.message.assistant{max-width:100%;padding:2px 0;background:transparent}
+.message.assistant pre{border-radius:12px;background:var(--panel);border-color:var(--ln)}
+.message.assistant code{border:1px solid var(--ln)}
+.composer-wrap{width:min(760px,100%);margin-top:12px}
+.composer{gap:7px;padding:7px 9px;border-radius:18px;background:var(--panel);border-color:var(--ln)}
+.composer textarea{padding:9px 8px;min-height:40px}
+.composer button{width:36px;height:36px;font-size:18px}
+.composer-wrap>small{font-size:10.5px;padding:7px}
+.section-head h2{font-size:19px;font-weight:700}
+.panel{border:0;border-radius:16px;box-shadow:0 0 0 1px var(--ln);padding:17px;background:var(--panel)}
+input,textarea,select{background:var(--panel);border-color:var(--ln);border-radius:9px}
+button.primary,.primary{border-radius:9px}
+.model-row,.result-row{border-radius:10px;background:var(--bg)}
+#toast{box-shadow:0 8px 30px #0002}
+@media(max-width:850px){
+ .sidebar{width:220px}.page{padding:18px}
+}
+@media(max-width:620px){
+ .sidebar{width:100%;padding:9px 10px 7px}
+ .brand{padding:2px 8px 9px}
+ .sidebar nav{gap:3px}
+ .nav{padding:8px 10px}
+ header{height:56px;padding:0 14px}
+ .page{padding:14px}
+ main{height:calc(100vh - 92px)}
+ .chat-area,.composer-wrap{width:100%}
+}
