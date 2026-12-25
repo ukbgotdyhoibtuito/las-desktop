@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QPointF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
@@ -34,6 +34,7 @@ from imagegen_runtime import (
     engine_available, list_image_models, pick_image_file,
 )
 from app_icon import make_brand_icon
+from ui_zoom import fit_widget, scale_css, zoom_for
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
@@ -699,6 +700,11 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Local AI Studio")
         self.resize(1080, 740)
         self.setMinimumSize(780, 520)
+        self.zoom = 1.0
+        self.zoom_timer = QTimer(self)
+        self.zoom_timer.setSingleShot(True)
+        self.zoom_timer.setInterval(120)
+        self.zoom_timer.timeout.connect(self.update_zoom)
         self.theme = self.setting("theme", "dark")
         self.hardware = None
         self.bench_worker = None
@@ -707,6 +713,7 @@ class MainWindow(QMainWindow):
         self.search_worker = None
         self.load_tuning()
         self.build()
+        QApplication.instance().installEventFilter(self)
         self._build_artifact_panel()
         self.apply_theme()
         self.refresh_chats()
@@ -1180,9 +1187,11 @@ class MainWindow(QMainWindow):
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
         # QPlainTextEdit 의 문서 높이는 px 가 아니라 줄 수다
-        height = max(40, min(168, document_height * self.input.fontMetrics().lineSpacing() + 18))
+        low, high = round(40 * self.zoom), round(168 * self.zoom)
+        self.input.setMaximumHeight(high)
+        height = max(low, min(high, document_height * self.input.fontMetrics().lineSpacing() + round(18 * self.zoom)))
         self.input.setFixedHeight(height)
-        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height == 168
+        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height == high
                                               else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def scroll_to_bottom(self) -> None:
@@ -2216,6 +2225,26 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "settings_page"):
             self.settings_page.setGeometry(self.centralWidget().rect())
+        if hasattr(self, "zoom_timer"):
+            self.zoom_timer.start()
+
+    def update_zoom(self) -> None:
+        zoom = zoom_for(self.width(), self.height())
+        if zoom == self.zoom:
+            return
+        self.zoom = zoom
+        self.apply_theme()
+        for widget in self.findChildren(QWidget):
+            if widget is not self.input and not widget.isWindow():
+                fit_widget(widget, zoom)
+        self.fit_input_height()
+
+    def eventFilter(self, obj, event) -> bool:
+        # 배율이 적용된 뒤에 새로 생기는 말풍선·메뉴·목록도 같은 배율로
+        if (event.type() == QEvent.Type.Show and self.zoom != 1 and isinstance(obj, QWidget)
+                and obj is not self and obj is not getattr(self, "input", None)):
+            fit_widget(obj, self.zoom)
+        return False
 
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
@@ -2259,12 +2288,12 @@ class MainWindow(QMainWindow):
             palette.setColor(role, QColor(colors[key]))
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
-        app.setStyleSheet(build_qss(theme, arrow))
+        app.setStyleSheet(scale_css(build_qss(theme, arrow), self.zoom))
         for button, key in zip(self.settings_nav, ("look", "settings", "data", "update")):
             button.setIcon(nav_icon(key, colors["text"]))
         for key in ("image", "library", "models", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
-        app.setFont(QFont("Pretendard", 10))
+        app.setFont(QFont("Pretendard", round(10 * self.zoom)))
         self.setWindowIcon(make_app_icon(theme))
         style_title_bar(self, theme)
 
