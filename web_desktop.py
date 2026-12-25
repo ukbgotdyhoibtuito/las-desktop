@@ -1,12 +1,12 @@
 """pywebview 기반 HTML/CSS/JavaScript 데스크톱 진입점."""
 from __future__ import annotations
 
-import sys
+import os
 from pathlib import Path
 
 import webview
 
-from engine_runtime import APP_ROOT, DATA
+from engine_runtime import DATA
 from web_backend import DesktopAPI
 
 
@@ -17,7 +17,7 @@ def main():
         raise RuntimeError(f"웹 프론트엔드 파일을 찾을 수 없습니다: {ui}")
     window = webview.create_window(
         "✳ Local AI Studio",
-        ui.as_uri(),
+        "webui/index.html",
         js_api=api,
         width=1440,
         height=900,
@@ -26,7 +26,7 @@ def main():
         background_color="#121316",
     )
     try:
-        webview.start(gui="edgechromium", debug=False, storage_path=str(DATA / "webview"))
+        webview.start(gui="edgechromium", debug=False, private_mode=False, storage_path=str(DATA / "webview"))
     finally:
         api.shutdown()
 
