@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 import re
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -21,6 +22,30 @@ class DesktopAPI:
     def __init__(self):
         engine.prepare_storage()
         self.engine = engine.LocalEngine()
+        self._db_lock = threading.RLock()
+        self.db = sqlite3.connect(engine.DATA / "studio.sqlite3", check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.execute("PRAGMA journal_mode=DELETE")
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS chats(
+                id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+                model TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS messages(
+                id INTEGER PRIMARY KEY,
+                chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_messages_chat ON messages(chat_id,id);
+            CREATE TABLE IF NOT EXISTS message_attachments(
+                id INTEGER PRIMARY KEY,
+                message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                file_path TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        """)
+        self.db.commit()
         self._lock = threading.RLock()
         self._jobs = {}
         self._settings_path = engine.DATA / "settings.json"
@@ -42,6 +67,87 @@ class DesktopAPI:
         temp = self._settings_path.with_suffix(".tmp")
         temp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temp, self._settings_path)
+
+    def list_chats(self, query=""):
+        query = str(query or "").strip()
+        with self._db_lock:
+            if query:
+                rows = self.db.execute(
+                    "SELECT id,title,updated FROM chats WHERE title LIKE ? ORDER BY updated DESC LIMIT 100",
+                    ("%" + query + "%",),
+                ).fetchall()
+            else:
+                rows = self.db.execute(
+                    "SELECT id,title,updated FROM chats ORDER BY updated DESC LIMIT 100"
+                ).fetchall()
+        return {"items": [dict(row) for row in rows]}
+
+    def create_chat(self, title="새 채팅"):
+        now = time.time()
+        title = (str(title or "새 채팅").strip()[:80] or "새 채팅")
+        with self._db_lock:
+            cur = self.db.execute(
+                "INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",
+                (title, self.engine.model_path.name if self.engine.model_path else "", now, now),
+            )
+            self.db.commit()
+            return {"chat_id": cur.lastrowid}
+
+    def save_message(self, chat_id, role, content, images=None):
+        if role not in ("user", "assistant", "system"):
+            return {"error": "메시지 역할이 올바르지 않습니다."}
+        try:
+            chat_id = int(chat_id)
+        except (TypeError, ValueError):
+            return {"error": "대화를 찾을 수 없습니다."}
+        now = time.time()
+        with self._db_lock:
+            cur = self.db.execute(
+                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
+                (chat_id, role, str(content or ""), now),
+            )
+            message_id = cur.lastrowid
+            for raw_path in images or []:
+                path = Path(str(raw_path)).resolve()
+                if path.parent == (engine.DATA / "attachments").resolve() and path.is_file():
+                    self.db.execute(
+                        "INSERT INTO message_attachments(message_id,file_path) VALUES(?,?)",
+                        (message_id, str(path)),
+                    )
+            self.db.execute("UPDATE chats SET updated=? WHERE id=?", (now, chat_id))
+            self.db.commit()
+        return {"ok": True}
+
+    def load_chat(self, chat_id):
+        try:
+            chat_id = int(chat_id)
+        except (TypeError, ValueError):
+            return {"error": "대화를 찾을 수 없습니다."}
+        with self._db_lock:
+            chat = self.db.execute("SELECT id,title FROM chats WHERE id=?", (chat_id,)).fetchone()
+            if not chat:
+                return {"error": "대화를 찾을 수 없습니다."}
+            rows = self.db.execute(
+                "SELECT id,role,content FROM messages WHERE chat_id=? ORDER BY id", (chat_id,)
+            ).fetchall()
+            items = []
+            for row in rows:
+                attachments = self.db.execute(
+                    "SELECT file_path FROM message_attachments WHERE message_id=?", (row["id"],)
+                ).fetchall()
+                images = []
+                for item in attachments:
+                    path = Path(item["file_path"]).resolve()
+                    if path.parent == (engine.DATA / "attachments").resolve() and path.is_file():
+                        images.append(str(path))
+                items.append({"role": row["role"], "content": row["content"], "images": images})
+        return {"chat": dict(chat), "messages": items}
+
+    def delete_chat(self, chat_id):
+        with self._db_lock:
+            self.db.execute("DELETE FROM chats WHERE id=?", (int(chat_id),))
+            self.db.commit()
+        return {"ok": True}
 
     def get_state(self):
         hardware = engine.detect_hardware()
@@ -314,4 +420,9 @@ class DesktopAPI:
 
     def shutdown(self):
         self.engine.stop()
+        try:
+            with self._db_lock:
+                self.db.close()
+        except Exception:
+            pass
         return {"ok": True}
