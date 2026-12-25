@@ -1543,15 +1543,15 @@ class MainWindow(QMainWindow):
         prompt_box.addLayout(controls)
 
         self.img_negative = QLineEdit()
-        self.img_negative.setPlaceholderText("(선택)")
+        self.img_negative.setPlaceholderText("네거티브 프롬프트 (선택)")
         prompt_box.addWidget(self.img_negative)
 
         advanced = QHBoxLayout()
         self.img_steps = QLineEdit()
-        self.img_steps.setPlaceholderText("(선택)")
+        self.img_steps.setPlaceholderText("스텝 (선택)")
         self.img_steps.setMaximumWidth(110)
         self.img_seed = QLineEdit()
-        self.img_seed.setPlaceholderText("(선택)")
+        self.img_seed.setPlaceholderText("시드 (선택)")
         self.img_seed.setMaximumWidth(130)
         advanced.addWidget(self.img_steps)
         advanced.addWidget(self.img_seed)
