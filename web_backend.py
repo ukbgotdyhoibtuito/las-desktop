@@ -1,0 +1,298 @@
+"""웹 UI와 분리된 Python 백엔드. UI 프레임워크에 의존하지 않는 작업 API를 제공한다."""
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+import engine_runtime as engine
+import imagegen_runtime as imagegen
+
+class DesktopAPI:
+    def __init__(self):
+        engine.prepare_storage()
+        self.engine = engine.LocalEngine()
+        self._lock = threading.RLock()
+        self._jobs = {}
+        self._settings_path = engine.DATA / "settings.json"
+        self.settings = self._load_settings()
+
+    def _load_settings(self):
+        defaults = {"ctx": 8192, "max_tokens": 2048, "temperature": 0.7, "theme": "dark"}
+        try:
+            saved = json.loads(self._settings_path.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                defaults.update({k: saved[k] for k in defaults if k in saved})
+        except (OSError, ValueError):
+            pass
+        engine.TUNING.update({k: defaults[k] for k in ("ctx", "max_tokens", "temperature")})
+        return defaults
+
+    def _save_settings(self):
+        engine.DATA.mkdir(parents=True, exist_ok=True)
+        temp = self._settings_path.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, self._settings_path)
+
+    def get_state(self):
+        hardware = engine.detect_hardware()
+        return {
+            "hardware": hardware,
+            "models": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
+                       for p in engine.list_local_models()],
+            "projectors": [{"name": p.name, "path": str(p)} for p in engine.list_local_projectors()],
+            "image_models": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
+                             for p in imagegen.list_image_models()],
+            "engine_running": self.engine.is_running(),
+            "active_model": self.engine.model_path.name if self.engine.model_path else "",
+            "backend": self.engine.backend,
+            "settings": dict(self.settings),
+        }
+
+    def _new_job(self, kind):
+        job_id = uuid.uuid4().hex
+        job = {"id": job_id, "kind": kind, "events": [], "done": False,
+               "cancel": threading.Event(), "lock": threading.Lock(), "result": None}
+        with self._lock:
+            self._jobs[job_id] = job
+        return job
+
+    def _emit(self, job, event, **data):
+        with job["lock"]:
+            job["events"].append({"event": event, **data})
+
+    def _finish(self, job, result=None, error=None):
+        job["result"] = result
+        job["error"] = error
+        job["done"] = True
+        self._emit(job, "done", result=result, error=error)
+
+    def poll_job(self, job_id):
+        with self._lock:
+            job = self._jobs.get(str(job_id))
+        if not job:
+            return {"events": [], "done": True, "error": "작업을 찾을 수 없습니다."}
+        with job["lock"]:
+            events, job["events"] = job["events"], []
+        return {"events": events, "done": job["done"], "result": job["result"], "error": job.get("error")}
+
+    def cancel_job(self, job_id):
+        with self._lock:
+            job = self._jobs.get(str(job_id))
+        if not job:
+            return False
+        job["cancel"].set()
+        return True
+
+    def start_model(self, model_path, projector_path=""):
+        model = Path(str(model_path)).resolve()
+        projector = Path(str(projector_path)).resolve() if projector_path else None
+        if model.parent != engine.MODEL_DIR.resolve() or not model.is_file():
+            return {"error": "앱 내부 모델 폴더의 모델을 선택해야 합니다."}
+        if projector and (projector.parent != engine.MODEL_DIR.resolve() or not projector.is_file()
+                          or "mmproj" not in projector.name.lower()):
+            return {"error": "앱 내부의 mmproj 비전 인코더를 선택해야 합니다."}
+        job = self._new_job("start")
+        def work():
+            try:
+                self._emit(job, "status", message="모델을 불러오는 중…")
+                message = self.engine.start(model, projector)
+                self._finish(job, {"message": message})
+            except Exception as exc:
+                self._finish(job, error=str(exc))
+        threading.Thread(target=work, daemon=True, name="model-start").start()
+        return {"job_id": job["id"]}
+
+    def stop_model(self):
+        self.engine.stop()
+        return {"ok": True}
+
+    def send_message(self, messages):
+        if not self.engine.is_running():
+            return {"error": "먼저 모델 관리에서 대화 모델을 실행하세요."}
+        if not isinstance(messages, list) or not messages:
+            return {"error": "대화 내용이 비어 있습니다."}
+        job = self._new_job("chat")
+        def work():
+            response = None
+            try:
+                payload = {
+                    "model": engine.API_MODEL,
+                    "messages": engine.trim_messages(engine.build_api_messages(messages)),
+                    "stream": True,
+                    "temperature": float(self.settings["temperature"]),
+                    "max_tokens": int(self.settings["max_tokens"]),
+                }
+                request = urllib.request.Request(
+                    engine.API_BASE + "/v1/chat/completions",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                )
+                started = time.perf_counter()
+                with engine.LOCAL_OPENER.open(request, timeout=3600) as response:
+                    while not job["cancel"].is_set():
+                        line = response.readline()
+                        if not line:
+                            break
+                        line = line.decode("utf-8", "replace").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            packet = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        choices = packet.get("choices") or []
+                        if choices:
+                            delta = choices[0].get("delta") or {}
+                            token = delta.get("content", "")
+                            if isinstance(token, str) and token:
+                                self._emit(job, "token", text=token)
+                self._finish(job, {"cancelled": job["cancel"].is_set(),
+                                   "elapsed_s": round(time.perf_counter() - started, 2)})
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:1200]
+                self._finish(job, error=f"HTTP {exc.code}: {detail}")
+            except Exception as exc:
+                self._finish(job, error=str(exc))
+        threading.Thread(target=work, daemon=True, name="chat-stream").start()
+        return {"job_id": job["id"]}
+
+    def search_models(self, query):
+        query = str(query or "").strip()
+        if not query:
+            return {"items": []}
+        params = urllib.parse.urlencode({"search": query, "filter": "gguf",
+                                         "sort": "downloads", "direction": "-1", "limit": "24"})
+        req = urllib.request.Request("https://huggingface.co/api/models?" + params,
+                                     headers={"User-Agent": "Local-AI-Studio-Desktop"})
+        with urllib.request.urlopen(req, timeout=25) as response:
+            rows = json.loads(response.read().decode("utf-8"))
+        return {"items": [{"id": x.get("id", ""), "downloads": x.get("downloads", 0)}
+                          for x in rows if x.get("id")]}
+
+    def repo_files(self, repo_id):
+        repo_id = str(repo_id or "").strip()
+        if not engine.valid_repo_id(repo_id):
+            return {"error": "저장소는 사용자/모델 형식으로 입력하세요."}
+        url = "https://huggingface.co/api/models/" + urllib.parse.quote(repo_id, safe="/") + "?blobs=true"
+        req = urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"})
+        with urllib.request.urlopen(req, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        items = []
+        for item in payload.get("siblings", []):
+            name = item.get("rfilename", "")
+            if name.lower().endswith(".gguf") and not re.search(r"-\d{5}-of-\d{5}\\.gguf$", name, re.I):
+                size = item.get("size") or (item.get("lfs") or {}).get("size") or 0
+                items.append({"name": name, "size": size})
+        return {"items": sorted(items, key=lambda x: x["name"].casefold())}
+
+    def download_model(self, repo_id, filename, image=False):
+        repo_id, filename = str(repo_id or "").strip(), str(filename or "").strip()
+        allowed = (".gguf", ".safetensors", ".ckpt") if image else (".gguf",)
+        if not engine.valid_repo_id(repo_id) or not filename.lower().endswith(allowed):
+            return {"error": "저장소 또는 모델 파일 형식이 올바르지 않습니다."}
+        if Path(filename).name != filename:
+            return {"error": "파일 이름 형식이 올바르지 않습니다."}
+        destination_dir = imagegen.IMAGE_MODEL_DIR if image else engine.MODEL_DIR
+        job = self._new_job("download")
+        def work():
+            target = destination_dir / (re.sub(r"[^A-Za-z0-9_.-]+", "__", repo_id) + "__" + filename)
+            partial = engine.TEMP_DIR / (target.name + ".part")
+            try:
+                destination_dir.mkdir(parents=True, exist_ok=True)
+                engine.TEMP_DIR.mkdir(parents=True, exist_ok=True)
+                url = "https://huggingface.co/" + urllib.parse.quote(repo_id, safe="/") + "/resolve/main/" + urllib.parse.quote(filename, safe="/") + "?download=true"
+                req = urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"})
+                with urllib.request.urlopen(req, timeout=60) as response, partial.open("wb") as output:
+                    total = int(response.headers.get("Content-Length") or 0)
+                    done = 0
+                    while True:
+                        if job["cancel"].is_set():
+                            raise InterruptedError("다운로드를 취소했습니다.")
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        done += len(chunk)
+                        self._emit(job, "progress", percent=int(done * 100 / total) if total else -1,
+                                   text=f"{done / 1024**3:.2f} GB")
+                if total and done < total:
+                    raise RuntimeError("다운로드가 끝나지 않았습니다.")
+                if not partial.exists() or partial.stat().st_size == 0:
+                    raise RuntimeError("다운로드 파일이 비어 있습니다.")
+                os.replace(partial, target)
+                self._finish(job, {"path": str(target), "name": target.name})
+            except Exception as exc:
+                partial.unlink(missing_ok=True)
+                self._finish(job, error=str(exc))
+        threading.Thread(target=work, daemon=True, name="model-download").start()
+        return {"job_id": job["id"]}
+
+    def upload_image(self, data_url, name="image.png"):
+        match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", str(data_url or ""))
+        if not match:
+            return {"error": "PNG, JPEG, WebP 이미지 파일만 첨부할 수 있습니다."}
+        raw = base64.b64decode(match.group(2), validate=True)
+        if len(raw) > 20 * 1024 * 1024:
+            return {"error": "이미지 크기는 20MB 이하만 지원합니다."}
+        folder = engine.DATA / "attachments"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (uuid.uuid4().hex + ".png")
+        path.write_bytes(raw)
+        return {"path": str(path), "name": Path(str(name)).name}
+
+    def generate_image(self, prompt, negative="", width=512, height=512, steps=None, cfg=None, seed=-1, model_path=""):
+        model = Path(str(model_path)).resolve()
+        if model.parent not in (imagegen.IMAGE_MODEL_DIR.resolve(),):
+            return {"error": "앱 내부 이미지 모델 폴더의 모델을 선택해야 합니다."}
+        job = self._new_job("image")
+        def work():
+            try:
+                result = imagegen.generate_image(
+                    prompt=str(prompt), negative=str(negative), width=width, height=height,
+                    steps=steps, cfg=cfg, seed=seed, model_path=model,
+                    on_progress=lambda current, total: self._emit(job, "progress", current=current, total=total),
+                    cancel=job["cancel"],
+                )
+                self._finish(job, {"path": str(result), "name": result.name})
+            except Exception as exc:
+                self._finish(job, error=str(exc))
+        threading.Thread(target=work, daemon=True, name="image-generation").start()
+        return {"job_id": job["id"]}
+
+    def list_library(self):
+        folder = engine.DATA / "outputs"
+        folder.mkdir(parents=True, exist_ok=True)
+        return {"items": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
+                          for p in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+                          if p.is_file()]}
+
+    def save_settings(self, values):
+        if not isinstance(values, dict):
+            return {"error": "설정 형식이 올바르지 않습니다."}
+        try:
+            self.settings["ctx"] = max(1024, min(131072, int(values.get("ctx", self.settings["ctx"]))))
+            self.settings["max_tokens"] = max(128, min(16384, int(values.get("max_tokens", self.settings["max_tokens"]))))
+            self.settings["temperature"] = max(0.0, min(2.0, float(values.get("temperature", self.settings["temperature"]))))
+            self.settings["theme"] = values.get("theme") if values.get("theme") in ("dark", "light", "system") else self.settings["theme"]
+            engine.TUNING.update({k: self.settings[k] for k in ("ctx", "max_tokens", "temperature")})
+            self._save_settings()
+            return {"ok": True, "settings": dict(self.settings)}
+        except (TypeError, ValueError, OSError) as exc:
+            return {"error": str(exc)}
+
+    def shutdown(self):
+        self.engine.stop()
+        return {"ok": True}
