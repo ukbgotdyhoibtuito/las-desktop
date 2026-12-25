@@ -1614,7 +1614,6 @@ class MainWindow(QMainWindow):
         self.img_dl_text = QLabel("")
         self.img_dl_text.setObjectName("Muted")
         self.img_dl_text.setWordWrap(True)
-        self.img_dl_text.setVisible(False)
         prompt_box.addWidget(self.img_dl_text)
 
         layout.addLayout(workspace)
