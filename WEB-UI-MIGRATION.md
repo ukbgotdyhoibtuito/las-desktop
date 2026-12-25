@@ -71,8 +71,10 @@ Local AI Studio 데스크톱의 화면 구현을 기존 PySide6 위젯에서 HTM
 ## 현재 상태
 
 - 방향 결정: 완료 — HTML/CSS/JavaScript 프론트엔드 + Python 백엔드, Electron 미사용.
-- Windows 웹뷰 후보: pywebview + 시스템 WebView2 Runtime.
+- Windows 웹뷰: pywebview + 시스템 WebView2 Runtime. Electron/QtWebEngine은 사용하지 않는다.
 - 웹 진입점(`web_desktop.py`)과 Python 브리지(`web_backend.py`)를 추가했고, 대화 스트리밍·모델 검색/다운로드/실행·이미지 생성·라이브러리·기본 설정 화면을 1차 구현했다.
-- 프론트엔드 파일은 `webui/index.html`, `webui/style.css`, `webui/app.js`이며 `run-web.bat`으로 실행을 시험한다. 기존 PySide6 런타임은 백엔드 모듈이 아직 사용하므로 제거하지 않았다.
+- 프론트엔드 파일은 `webui/index.html`, `webui/style.css`, `webui/app.js`이며 `run-web.bat`으로 실행한다. `setup-web.bat`과 `requirements-web.txt`는 웹 UI 전용 소스 환경을 준비한다.
+- 웹 UI 전용 백엔드는 `engine_core.py`와 `web_imagegen.py`를 사용한다. 두 모듈과 `web_backend.py`, `web_desktop.py`에는 PySide6 import가 없도록 분리했다. 기존 Qt 앱의 `engine_runtime.py`와 `imagegen_runtime.py`는 그대로 유지한다.
+- 기존 `data/studio.sqlite3`의 대화 목록·메시지·첨부 경로를 그대로 읽고 저장하도록 연결했다. 기존 DB를 초기화하지 않는다.
 - CI에 별도 Windows 웹 UI 미리보기 ZIP을 추가한다. 기존 정식 배포 ZIP과 업데이트 경로는 Qt 앱을 유지한다.
-- 기능 동등성은 미완료: 에이전트 승인·메모리·작업공간·화면 캡처·비전·대화 기록 영속화·모델 삭제·업데이트 UI는 아직 이전되지 않았다. 기존 Qt UI를 제거하거나 정식 배포 진입점을 바꾸지 않는다.
+- 기능 동등성은 미완료: 에이전트 승인·메모리·작업공간·화면 캡처·비전·모델 삭제·업데이트 UI 및 일부 설정·라이브러리 동작은 아직 이전되지 않았다. 기존 Qt UI를 제거하거나 정식 배포 진입점을 바꾸지 않는다.

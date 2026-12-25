@@ -8,6 +8,6 @@ if exist ".venv-web\Scripts\python.exe" (
 )
 if errorlevel 1 (
   echo.
-  echo Web UI start failed. Check WebView2 Runtime and setup.bat.
+  echo Web UI start failed. Check WebView2 Runtime and run setup-web.bat.
   pause
 )

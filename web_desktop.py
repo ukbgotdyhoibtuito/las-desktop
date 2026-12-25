@@ -1,6 +1,7 @@
 """pywebview 기반 HTML/CSS/JavaScript 데스크톱 진입점."""
 from __future__ import annotations
 
+import ctypes
 import os
 from pathlib import Path
 
@@ -27,6 +28,17 @@ def main():
     )
     try:
         webview.start(gui="edgechromium", debug=False, private_mode=False, storage_path=str(DATA / "webview"))
+    except Exception as exc:
+        try:
+            ctypes.windll.user32.MessageBoxW(
+                0,
+                "데스크톱 화면을 시작하지 못했습니다. Microsoft Edge WebView2 Runtime 설치 상태를 확인해 주세요.\\n\\n" + str(exc),
+                "Local AI Studio",
+                0x10,
+            )
+        except Exception:
+            pass
+        raise
     finally:
         api.shutdown()
 
