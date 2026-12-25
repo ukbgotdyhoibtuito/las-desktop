@@ -393,6 +393,16 @@ class DesktopAPI:
                           for p in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
                           if p.is_file()]}
 
+    def get_attachment_image(self, raw_path):
+        import mimetypes
+        path = Path(str(raw_path)).resolve()
+        if path.parent != (engine.DATA / "attachments").resolve() or not path.is_file():
+            return ""
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if mime not in ("image/png", "image/jpeg", "image/webp") or path.stat().st_size > 20 * 1024 * 1024:
+            return ""
+        return "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
     def get_output_image(self, name):
         import mimetypes
         filename = Path(str(name)).name
