@@ -2773,6 +2773,9 @@ class MainWindow(QMainWindow):
             self.show_welcome()
             self.engine_text.setText("앱 데이터가 초기화됐습니다.")
         except Exception as exc:
+            prepare_storage()
+            self.db = connect_db()  # 삭제에 실패해도 앱은 계속 쓸 수 있게
+            self.refresh_chats()
             QMessageBox.critical(self, "앱 데이터 초기화", str(exc))
 
     def closeEvent(self, event) -> None:
