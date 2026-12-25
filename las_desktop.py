@@ -281,6 +281,20 @@ QMenu::item{padding:9px 24px;border-radius:10px;}
 QMenu::item:selected{background:@tn;}
 QPushButton#Chip{border-radius:16px;min-height:22px;padding:5px 14px;}
 QFrame#Composer QPushButton#Chip{border-radius:14px;min-height:28px;max-height:28px;padding:0 14px;}
+QWidget#Overlay{background:rgba(0,0,0,0.45);}
+QFrame#Dialog{background:@surface;border:1px solid @border;border-radius:22px;}
+QFrame#DialogHead{background:transparent;border:0;border-bottom:1px solid @border;border-radius:0;}
+QLabel#DialogTitle{font-size:15px;font-weight:700;}
+QPushButton#Close{background:transparent;border:0;border-radius:16px;min-width:32px;min-height:32px;padding:0;color:@muted;font-size:15px;}
+QPushButton#Close:hover{background:@tn;color:@text;}
+QFrame#SettingsRail{background:transparent;border:0;border-right:1px solid @border;border-radius:0;}
+QFrame#SettingsRail QLineEdit{background:@tn;border:0;border-radius:12px;min-height:38px;padding:0 10px;font-size:14px;}
+QPushButton#SettingsNav{border-radius:12px;text-align:left;padding:0 10px;font-size:14px;font-weight:500;color:@text;}
+QPushButton#SettingsNav:checked{background:@accSoft2;color:@accent;font-weight:500;}
+QFrame#Flat{background:transparent;border:0;border-radius:0;}
+QFrame#Flat QLabel{font-size:14px;}
+QFrame#Flat QLabel#CardTitle{font-weight:700;}
+QFrame#Flat QLabel#Muted{font-size:12px;}
 /* END WEB-AGENT */
 """
 
@@ -321,6 +335,8 @@ NAV_ICONS = {
     "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
     "library": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
+    "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
+    "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 }
 
@@ -702,7 +718,6 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.library_page_widget)
         self.stack.addWidget(self.image_page)
         self.stack.addWidget(self.model_page)
-        self.stack.addWidget(self.settings_page)
         shell.addWidget(column, 1)
 
     def chat_page(self) -> QWidget:
@@ -1720,37 +1735,72 @@ class MainWindow(QMainWindow):
         return page
 
     def settings_screen(self) -> QWidget:
-        page = QWidget()
-        page.setObjectName("Page")
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(26, 18, 26, 18)
-        outer.setSpacing(14)
+        """웹의 설정 대화상자(dialog.mdl): 화면을 어둡게 덮고 가운데에 띄운다."""
+        page = QWidget(self.centralWidget())
+        page.setObjectName("Overlay")
+        page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        page.hide()
+        center = QHBoxLayout(page)
+        center.setContentsMargins(20, 20, 20, 20)
+        column = QVBoxLayout()
+        dialog = QFrame()
+        dialog.setObjectName("Dialog")
+        dialog.setMaximumSize(900, 670)
+        column.addStretch(1)
+        column.addWidget(dialog, 100)
+        column.addStretch(1)
+        center.addStretch(1)
+        center.addLayout(column, 100)
+        center.addStretch(1)
+        outer = QVBoxLayout(dialog)
+        outer.setContentsMargins(1, 1, 1, 1)
+        outer.setSpacing(0)
+        head = QFrame()
+        head.setObjectName("DialogHead")
+        head.setFixedHeight(62)
+        head_row = QHBoxLayout(head)
+        head_row.setContentsMargins(20, 0, 14, 0)
         title = QLabel("설정")
-        title.setObjectName("Title")
-        outer.addWidget(title)
+        title.setObjectName("DialogTitle")
+        head_row.addWidget(title)
+        head_row.addStretch(1)
+        close = QPushButton("✕")
+        close.setObjectName("Close")
+        close.clicked.connect(lambda checked=False: self.close_settings())
+        head_row.addWidget(close)
+        outer.addWidget(head)
 
         body = QHBoxLayout()
-        body.setSpacing(16)
+        body.setSpacing(0)
         outer.addLayout(body, 1)
-
         rail = QFrame()
         rail.setObjectName("SettingsRail")
-        rail.setFixedWidth(190)
+        rail.setFixedWidth(220)
         rail_layout = QVBoxLayout(rail)
-        rail_layout.setContentsMargins(8, 8, 8, 8)
-        rail_layout.setSpacing(4)
+        rail_layout.setContentsMargins(10, 12, 10, 12)
+        rail_layout.setSpacing(1)
+        search = QLineEdit()
+        search.setPlaceholderText("설정 찾기")
+        search.textChanged.connect(
+            lambda text: [b.setVisible(text.strip().lower() in b.text().lower()) for b in self.settings_nav])
+        rail_layout.addWidget(search)
+        rail_layout.addSpacing(6)
         self.settings_nav_group = QButtonGroup(self)
-        self.settings_nav_group.setExclusive(True)
         self.settings_nav = []
         self.settings_stack = QStackedWidget()
 
         def add_settings_tab(label: str, page_widget: QWidget) -> None:
+            page_widget.layout().setContentsMargins(14, 8, 14, 8)
+            for frame in page_widget.findChildren(QFrame, "Card"):
+                frame.setObjectName("Flat")
+                frame.layout().setContentsMargins(0, 8, 0, 8)
+                frame.layout().setSpacing(14)
             index = self.settings_stack.addWidget(page_widget)
-            button = QPushButton(label)
+            button = QPushButton("  " + label)
             button.setObjectName("SettingsNav")
             button.setCheckable(True)
-            button.setMinimumHeight(40)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFixedHeight(39)
+            button.setIconSize(QSize(18, 18))
             button.clicked.connect(lambda checked=False, i=index: self.settings_stack.setCurrentIndex(i))
             self.settings_nav_group.addButton(button)
             self.settings_nav.append(button)
@@ -1846,8 +1896,28 @@ class MainWindow(QMainWindow):
         return page
 
 
+    def close_settings(self) -> None:
+        self.settings_page.hide()
+        current = self.stack.currentWidget()
+        for key, widget in (("chat", self.chat_page_widget), ("library", self.library_page_widget),
+                            ("image", self.image_page), ("models", self.model_page)):
+            if widget is current:
+                self.nav_buttons[key].setChecked(True)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "settings_page"):
+            self.settings_page.setGeometry(self.centralWidget().rect())
+
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
+        if key == "settings":
+            self.nav_buttons[key].setChecked(True)
+            self.settings_page.setGeometry(self.centralWidget().rect())
+            self.settings_page.show()
+            self.settings_page.raise_()
+            return
+        self.settings_page.hide()
         self.stack.setCurrentWidget(pages[key])
         self.nav_buttons[key].setChecked(True)
         if key == "image":
@@ -1882,7 +1952,9 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
-        for key in NAV_ICONS:
+        for button, key in zip(self.settings_nav, ("look", "settings", "data")):
+            button.setIcon(nav_icon(key, colors["text"]))
+        for key in ("image", "library", "models", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
         app.setFont(QFont("Pretendard", 10))
         self.setWindowIcon(make_app_icon(theme))
@@ -2448,6 +2520,9 @@ class MainWindow(QMainWindow):
         self.input.setFocus()
 
     def escape_shortcut(self) -> None:
+        if not self.settings_page.isHidden():
+            self.close_settings()
+            return
         if self.worker and self.worker.isRunning():
             self.stop_chat()
 
