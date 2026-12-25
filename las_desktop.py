@@ -392,7 +392,7 @@ def make_arrow_icon(theme: str) -> str:
 
 class RichMessageLabel(QLabel):
     """Markdown message label with native code-block cards and a safe static preview."""
-    _FENCE = re.compile(r"```([^\\n]*)\\n?([\\s\\S]*?)(?:```|$)")
+    _FENCE = re.compile(r"\`\`\`([^\n]*)\n?([\s\S]*?)(?:\`\`\`|$)")
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
@@ -400,23 +400,22 @@ class RichMessageLabel(QLabel):
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.setOpenExternalLinks(False)
         self.linkActivated.connect(self._handle_link)
-        self._source = ""
         self._blocks: list[tuple[str, str]] = []
         self.setText(text)
 
     def setText(self, text: str) -> None:
-        self._source = str(text or "")
+        source = str(text or "")
         self._blocks = []
         chunks = []
         cursor = 0
-        for match in self._FENCE.finditer(self._source):
-            chunks.append(self._plain_html(self._source[cursor:match.start()]))
+        for match in self._FENCE.finditer(source):
+            chunks.append(self._plain_html(source[cursor:match.start()]))
             language = match.group(1).strip().lower() or "코드"
-            code = match.group(2).rstrip("\\n")
+            code = match.group(2).rstrip("\n")
             index = len(self._blocks)
             self._blocks.append((language, code))
             preview = ""
-            if language in {"html", "htm", "svg"} or (language == "코드" and re.match(r"\\s*(<!doctype html|<html|<svg)", code, re.I)):
+            if language in {"html", "htm", "svg"} or (language == "코드" and re.match(r"\s*(<!doctype html|<html|<svg)", code, re.I)):
                 preview = f'<a href="preview:{index}">미리보기</a>'
             chunks.append(
                 '<table width="100%" cellspacing="0" cellpadding="0" '
@@ -429,15 +428,14 @@ class RichMessageLabel(QLabel):
                 '</td></tr></table>'
             )
             cursor = match.end()
-        chunks.append(self._plain_html(self._source[cursor:]))
-        self._rendered = "".join(chunks)
-        super().setText(self._rendered)
+        chunks.append(self._plain_html(source[cursor:]))
+        super().setText("".join(chunks))
 
     @staticmethod
     def _plain_html(value: str) -> str:
         value = html.escape(value)
-        value = re.sub(r"\\*\\*(.+?)\\*\\*", r"<b>\\1</b>", value)
-        value = re.sub(r"`([^`\\n]+)`", r'<span style="font-family:Consolas,monospace;">\\1</span>', value)
+        value = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", value)
+        value = re.sub(r"\`([^\`\n]+)\`", r'<span style="font-family:Consolas,monospace;">\1</span>', value)
         return '<div style="white-space:pre-wrap;">' + value + '</div>' if value else ""
 
     def _handle_link(self, url: str) -> None:
@@ -447,7 +445,7 @@ class RichMessageLabel(QLabel):
         index = int(raw_index)
         if not 0 <= index < len(self._blocks):
             return
-        language, code = self._blocks[index]
+        _, code = self._blocks[index]
         if action == "copy":
             QApplication.clipboard().setText(code)
         elif action == "preview":
@@ -455,10 +453,10 @@ class RichMessageLabel(QLabel):
 
     def _show_preview(self, code: str) -> None:
         # QTextBrowser renders static HTML only; scripts and active embedded content are removed.
-        safe = re.sub(r"<\\s*(script|iframe|object|embed|form)\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>", "", code, flags=re.I)
-        safe = re.sub(r"<\\s*(script|iframe|object|embed|form)\\b[^>]*/?>", "", safe, flags=re.I)
-        safe = re.sub(r"\\s(on[a-z]+)\\s*=\\s*(['\"]).*?\\2", "", safe, flags=re.I)
-        safe = re.sub(r"\\s(src|href)\\s*=\\s*(['\"])\\s*(https?:|file:|javascript:)[^'\"]*\\2", "", safe, flags=re.I)
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form)\b[^>]*/?>", "", safe, flags=re.I)
+        safe = re.sub(r"\s(on[a-z]+)\s*=\s*(['\"]).*?\2", "", safe, flags=re.I)
+        safe = re.sub(r"\s(src|href)\s*=\s*(['\"])\s*(https?:|file:|javascript:)[^'\"]*\2", "", safe, flags=re.I)
         dialog = QDialog(self.window())
         dialog.setWindowTitle("코드 미리보기")
         dialog.resize(900, 640)
