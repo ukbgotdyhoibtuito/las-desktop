@@ -332,9 +332,15 @@ QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
 QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
 QPushButton#More:hover{color:@text;}
 QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
-QFrame#Flat QComboBox{background:transparent;border:0;border-radius:10px;padding:6px 26px 6px 10px;font-size:14px;}
-QFrame#Flat QComboBox:hover{background:@tn;}
-QFrame#Flat QPushButton{min-height:30px;border-radius:10px;font-size:13px;}
+QFrame#Flat QComboBox{background:@field;border:1px solid @fieldLine;border-radius:8px;padding:6px 28px 6px 12px;font-size:14px;min-height:22px;}
+QFrame#Flat QComboBox:hover{background:@fieldHover;}
+QFrame#Flat QPushButton{background:@fieldHover;border:1px solid @fieldLine;border-radius:10px;padding:7px 16px;min-height:22px;font-size:14px;font-weight:600;}
+QFrame#Flat QPushButton:hover{border-color:@muted;}
+QFrame#Flat QPushButton#Primary{background:@accent;border-color:@accent;color:#ffffff;}
+QFrame#Flat QPushButton:disabled{color:@muted;}
+QFrame#Flat QPushButton#Primary:disabled{background:@fieldHover;border-color:@fieldLine;color:@muted;}
+QFrame#Flat QLabel#MaskedPath{background:@field;border:1px solid @fieldLine;border-radius:8px;padding:8px 12px;}
+QFrame#Dialog QLineEdit{background:@field;border:1px solid @fieldLine;border-radius:10px;}
 /* END WEB-AGENT */
 """
 
@@ -364,6 +370,10 @@ def build_qss(theme: str, arrow_url: str) -> str:
         badSoft=over(colors["danger"], bg, 0.14), accSoft2=over(colors["accent"], bg, 0.14),
     )
     colors["webSide"] = over(text, bg, 0.03)
+    # 설정창 입력칸·버튼은 창 배경과 확실히 구분되게
+    colors["field"] = over(text, colors["surface"], 0.09)
+    colors["fieldHover"] = over(text, colors["surface"], 0.13)
+    colors["fieldLine"] = over(text, colors["surface"], 0.18)
     css = QSS_TEMPLATE
     for key in sorted(colors, key=len, reverse=True):
         css = css.replace("@" + key, colors[key])
@@ -2030,20 +2040,17 @@ class MainWindow(QMainWindow):
             for frame in page_widget.findChildren(QFrame, "Card"):
                 frame.setObjectName("Flat")
                 frame.layout().setContentsMargins(0, 8, 0, 8)
-                # 웹의 .fld: 위아래 12px, 항목마다 아래 구분선, 남는 높이로 벌어지지 않게
+                # 항목 위아래 10px, 남는 높이로 벌어지지 않게 (구분선 없이 채운 입력칸·버튼으로 구분)
                 frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
                 box = frame.layout()
                 box.setSpacing(0)
                 for i in reversed(range(1, box.count())):
                     row = box.itemAt(i).layout()
                     if row is not None:
-                        row.setContentsMargins(0, 12, 0, 12)
-                        line = QFrame()
-                        line.setObjectName("Line")
-                        box.insertWidget(i + 1, line)
+                        row.setContentsMargins(0, 10, 0, 10)
             page_widget.layout().setSpacing(16)
             for combo in page_widget.findChildren(QComboBox):
-                combo.setMinimumWidth(0)
+                combo.setMinimumWidth(150)  # 입력칸 폭을 맞춘다
                 combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             index = self.settings_stack.addWidget(page_widget)
             button = QPushButton("  " + label)
