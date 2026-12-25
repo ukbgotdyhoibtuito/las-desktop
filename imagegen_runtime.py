@@ -19,17 +19,17 @@ GENERATION_TIMEOUT = 900
 
 # 추천 이미지 모델. 저장소의 GGUF 파일 목록은 받을 때 실시간으로 조회한다.
 IMAGE_CATALOG = [
-    # 종합 이미지 품질 기준 내림차순: 기본형 → 고속 파생형 순서가 아니라 결과 품질을 우선한다.
-    {"key": "sdxl", "name": "Stable Diffusion XL 1.0", "repo": "gpustack/stable-diffusion-xl-base-1.0-GGUF",
-     "gb":  5.5, "lang": "영어 프롬프트", "desc": "목록 중 이미지 품질을 우선하는 기본 모델. 선명한 1024px 이미지에 적합하며 메모리가 더 필요합니다."},
-    {"key": "sdxl-lightning", "name": "SDXL Lightning", "repo": "OlegSkutte/SDXL-Lightning-GGUF",
-     "gb": 4.1, "lang": "영어 프롬프트", "desc": "품질과 생성 속도의 균형이 좋은 SDXL 파생 모델. 4스텝 생성에 특화되어 있습니다."},
-    {"key": "sdxl-turbo", "name": "SDXL Turbo", "repo": "FraserB-dev/sdxl-turbo-gguf",
-     "gb": 2.7, "lang": "영어 프롬프트", "desc": "SDXL 기반 고속 생성 모델. 일반 SDXL보다 품질보다 속도를 우선합니다."},
+    # 종합 이미지 품질 기준 오름차순: 가벼운 모델부터 고품질 모델 순서로 표시한다.
+    {"key": "sd-turbo", "name": "Stable Diffusion Turbo", "repo": "samoudi/sd-turbo-gguf",
+     "gb": 1.9, "lang": "영어 프롬프트", "desc": "생성 속도를 최우선으로 하는 경량 모델. 이미지 품질보다 빠른 결과가 필요할 때 적합합니다."},
     {"key": "sd15", "name": "Stable Diffusion 1.5", "repo": "gpustack/stable-diffusion-v1-5-GGUF",
      "gb": 2.0, "lang": "영어 프롬프트", "desc": "가볍고 호환성이 좋은 기본 모델. 512px 이미지 생성에 적합합니다."},
-    {"key": "sd-turbo", "name": "Stable Diffusion Turbo", "repo": "samoudi/sd-turbo-gguf",
-     "gb": 1.9, "lang": "영어 프롬프트", "desc": "생성 속도를 최우선으로 하는 경량 모델. 이미지 품질보다 빠른 결과가 필요할 때 적합합니다."}
+    {"key": "sdxl-turbo", "name": "SDXL Turbo", "repo": "FraserB-dev/sdxl-turbo-gguf",
+     "gb": 2.7, "lang": "영어 프롬프트", "desc": "SDXL 기반 고속 생성 모델. 일반 SDXL보다 품질보다 속도를 우선합니다."},
+    {"key": "sdxl-lightning", "name": "SDXL Lightning", "repo": "OlegSkutte/SDXL-Lightning-GGUF",
+     "gb": 4.1, "lang": "영어 프롬프트", "desc": "품질과 생성 속도의 균형이 좋은 SDXL 파생 모델. 4스텝 생성에 특화되어 있습니다."},
+    {"key": "sdxl", "name": "Stable Diffusion XL 1.0", "repo": "gpustack/stable-diffusion-xl-base-1.0-GGUF",
+     "gb": 5.5, "lang": "영어 프롬프트", "desc": "목록 중 이미지 품질을 우선하는 기본 모델. 선명한 1024px 이미지에 적합하며 메모리가 더 필요합니다."}
 ]
 
 
