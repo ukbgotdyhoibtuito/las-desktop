@@ -18,7 +18,7 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser,
+    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
     QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
@@ -421,16 +421,16 @@ class RichMessageLabel(QLabel):
             )
             preview_link = f'<a href="preview:{index}" style="color:@accent;text-decoration:none;">미리보기</a>' if is_previewable else ""
             return (
-                '<table width="100%" cellspacing="0" cellpadding="0" '
-                'style="border:1px solid @border;border-radius:10px;background:@surface2;margin:8px 0;">'
-                '<tr><td style="padding:7px 11px;border-bottom:1px solid @border;">'
+                '<table width="100%" cellspacing="0" cellpadding="0" border="0" '
+                'bgcolor="@surface2" style="background:@surface2;margin:10px 0;">'
+                '<tr><td width="100%" style="padding:8px 12px 4px 12px;">'
                 f'<span style="color:@muted;font-size:small;">{html.escape(language or "코드")}</span>'
                 '<span style="float:right;">'
                 f'<a href="save:{index}" style="color:@accent;text-decoration:none;">저장</a>&nbsp;&nbsp;'
                 f'{preview_link}&nbsp;&nbsp;'
                 f'<a href="copy:{index}" style="color:@accent;text-decoration:none;">복사</a>'
-                '</span></td></tr><tr><td style="padding:10px 12px;">'
-                f'<pre style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:9pt;margin:0;">'
+                '</span></td></tr><tr><td style="padding:5px 14px 12px 14px;">'
+                f'<pre style="white-space:pre;font-family:Consolas,monospace;font-size:9pt;margin:0;">'
                 f'{html.escape(code)}</pre></td></tr></table>'
             )
 
@@ -481,7 +481,9 @@ class RichMessageLabel(QLabel):
         if action == "copy":
             QApplication.clipboard().setText(code)
         elif action == "preview":
-            self._show_preview(language, code)
+            host = self.window()
+            if hasattr(host, "show_artifact_preview"):
+                host.show_artifact_preview(language, code, "preview")
         elif action == "save":
             extension_map = {"javascript":"js", "typescript":"ts", "python":"py", "markdown":"md",
                              "html":"html", "htm":"html", "svg":"svg", "bash":"sh", "shell":"sh"}
@@ -492,43 +494,6 @@ class RichMessageLabel(QLabel):
                     Path(path).write_text(code, encoding="utf-8")
                 except OSError as exc:
                     QMessageBox.warning(self, "저장 실패", str(exc))
-
-    def _show_preview(self, language: str, code: str) -> None:
-        # The preview is deliberately static: scripts, embedded apps and external resources are disabled.
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*/?>", "", safe, flags=re.I)
-        safe = re.sub(r"\s+on[a-z]+\s*=\s*(['\"]).*?\1", "", safe, flags=re.I)
-        safe = re.sub(r"\s+(src|href)\s*=\s*(['\"])\s*(https?:|file:|javascript:|data:text/html)[^'\"]*\2", "", safe, flags=re.I)
-        safe = re.sub(r"@import[^;]+;?|url\(\s*(['\"]?)(https?:|file:|javascript:)[^)]+\)", "", safe, flags=re.I)
-        dialog = QDialog(self.window())
-        dialog.setWindowTitle("코드 미리보기")
-        dialog.resize(900, 640)
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
-        header = QHBoxLayout()
-        title = QLabel("미리보기")
-        title.setStyleSheet("font-size:14px;font-weight:600;")
-        header.addWidget(title)
-        header.addStretch(1)
-        copy_button = QPushButton("복사")
-        copy_button.setObjectName("Quiet")
-        copy_button.clicked.connect(lambda: QApplication.clipboard().setText(code))
-        header.addWidget(copy_button)
-        close_button = QPushButton("닫기")
-        close_button.setObjectName("Quiet")
-        close_button.clicked.connect(dialog.accept)
-        header.addWidget(close_button)
-        layout.addLayout(header)
-        browser = QTextBrowser()
-        browser.setOpenLinks(False)
-        browser.setOpenExternalLinks(False)
-        browser.setFrameShape(QFrame.Shape.NoFrame)
-        browser.setStyleSheet("QTextBrowser{border:1px solid palette(mid);border-radius:12px;padding:10px;background:palette(base);}")
-        browser.setHtml(safe if re.search(r"<\s*(html|body|svg)\b", safe, re.I) else f"<pre>{html.escape(safe)}</pre>")
-        layout.addWidget(browser, 1)
-        dialog.exec()
-
 
 class StatusPill(QLabel):
     """상태 문구 앞의 ●/○ 를 색 점으로 바꿔 보여주는 알약 라벨."""
@@ -716,6 +681,7 @@ class MainWindow(QMainWindow):
         self.search_worker = None
         self.load_tuning()
         self.build()
+        self._build_artifact_panel()
         self.apply_theme()
         self.refresh_chats()
         self.refresh_models()
@@ -723,6 +689,102 @@ class MainWindow(QMainWindow):
         self.hardware_worker = HardwareWorker()
         self.hardware_worker.detected.connect(self.hardware_ready)
         self.hardware_worker.start()
+
+    def _build_artifact_panel(self) -> None:
+        """Web-style right-side artifact panel; never opens a modal preview window."""
+        self.artifact_dock = QDockWidget("미리보기", self)
+        self.artifact_dock.setObjectName("ArtifactDock")
+        self.artifact_dock.setAllowedAreas(Qt.DockWidgetArea.RightDockWidgetArea)
+        self.artifact_dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetClosable |
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+        )
+        self.artifact_dock.setMinimumWidth(340)
+        self.artifact_dock.resize(470, 600)
+        self.artifact_dock.setTitleBarWidget(QWidget())
+        panel = QFrame()
+        panel.setObjectName("ArtifactPanel")
+        outer = QVBoxLayout(panel)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(10)
+        header = QHBoxLayout()
+        self.artifact_title = QLabel("미리보기")
+        self.artifact_title.setObjectName("PageTitle")
+        header.addWidget(self.artifact_title, 1)
+        self.artifact_preview_button = QPushButton("미리보기")
+        self.artifact_preview_button.setObjectName("Chip")
+        self.artifact_preview_button.setCheckable(True)
+        self.artifact_preview_button.clicked.connect(lambda: self._set_artifact_mode("preview"))
+        header.addWidget(self.artifact_preview_button)
+        self.artifact_code_button = QPushButton("코드")
+        self.artifact_code_button.setObjectName("Chip")
+        self.artifact_code_button.setCheckable(True)
+        self.artifact_code_button.clicked.connect(lambda: self._set_artifact_mode("code"))
+        header.addWidget(self.artifact_code_button)
+        copy_button = QPushButton("복사")
+        copy_button.setObjectName("Quiet")
+        copy_button.clicked.connect(self._copy_artifact)
+        header.addWidget(copy_button)
+        save_button = QPushButton("저장")
+        save_button.setObjectName("Quiet")
+        save_button.clicked.connect(self._save_artifact)
+        header.addWidget(save_button)
+        outer.addLayout(header)
+        self.artifact_stack = QStackedWidget()
+        self.artifact_browser = QTextBrowser()
+        self.artifact_browser.setOpenLinks(False)
+        self.artifact_browser.setOpenExternalLinks(False)
+        self.artifact_browser.setFrameShape(QFrame.Shape.NoFrame)
+        self.artifact_code = QPlainTextEdit()
+        self.artifact_code.setReadOnly(True)
+        self.artifact_code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.artifact_stack.addWidget(self.artifact_browser)
+        self.artifact_stack.addWidget(self.artifact_code)
+        outer.addWidget(self.artifact_stack, 1)
+        self.artifact_dock.setWidget(panel)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.artifact_dock)
+        self.artifact_dock.hide()
+        self._artifact_source = ""
+        self._artifact_language = "html"
+
+    def _set_artifact_mode(self, mode: str) -> None:
+        self.artifact_stack.setCurrentIndex(1 if mode == "code" else 0)
+        self.artifact_preview_button.setChecked(mode == "preview")
+        self.artifact_code_button.setChecked(mode == "code")
+
+    def show_artifact_preview(self, language: str, code: str, mode: str = "preview") -> None:
+        self._artifact_language = language or "html"
+        self._artifact_source = code
+        self.artifact_title.setText("미리보기")
+        self.artifact_code.setPlainText(code)
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*/?>", "", safe, flags=re.I)
+        safe = re.sub(r"\s+on[a-z]+\s*=\s*(['\"]).*?\1", "", safe, flags=re.I)
+        safe = re.sub(r"\s+(src|href)\s*=\s*(['\"]).*?\2", "", safe, flags=re.I)
+        safe = re.sub(r"@import[^;]+;?|url\([^)]*\)", "", safe, flags=re.I)
+        if not re.search(r"<\s*(html|body|svg)\b", safe, re.I):
+            safe = f"<pre>{html.escape(safe)}</pre>"
+        self.artifact_browser.setHtml(safe)
+        self._set_artifact_mode(mode)
+        self.artifact_dock.show()
+        self.artifact_dock.raise_()
+
+    def _copy_artifact(self) -> None:
+        QApplication.clipboard().setText(self._artifact_source)
+
+    def _save_artifact(self) -> None:
+        extension = {"html": "html", "htm": "html", "svg": "svg", "javascript": "js",
+                     "typescript": "ts", "python": "py", "markdown": "md"}.get(
+                         self._artifact_language, self._artifact_language
+                     )
+        if not re.fullmatch(r"[a-z0-9]{1,5}", extension):
+            extension = "txt"
+        path, _ = QFileDialog.getSaveFileName(self, "코드 저장", f"artifact.{extension}", "모든 파일 (*)")
+        if path:
+            try:
+                Path(path).write_text(self._artifact_source, encoding="utf-8")
+            except OSError as exc:
+                QMessageBox.warning(self, "저장 실패", str(exc))
 
     def import_project_folder(self) -> None:
         source_text = QFileDialog.getExistingDirectory(self, "가져올 프로젝트 폴더 선택")
