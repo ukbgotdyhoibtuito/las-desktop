@@ -279,6 +279,8 @@ QComboBox#ModelSelector{font-size:15px;font-weight:600;}
 QMenu{background:@surface;border:1px solid @border;border-radius:14px;padding:6px;}
 QMenu::item{padding:9px 24px;border-radius:10px;}
 QMenu::item:selected{background:@tn;}
+QPushButton#Chip{border-radius:16px;min-height:22px;padding:5px 14px;}
+QFrame#Composer QPushButton#Chip{border-radius:14px;min-height:28px;max-height:28px;padding:0 14px;}
 /* END WEB-AGENT */
 """
 
