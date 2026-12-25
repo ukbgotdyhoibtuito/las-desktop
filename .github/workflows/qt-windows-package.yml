@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           # The Qt workflow was split from the shared workflow; preserve the old Qt build sequence.
-          $buildNumber = [int]$env:GITHUB_RUN_NUMBER + 11
+          $buildNumber = [int]$env:GITHUB_RUN_NUMBER + 14
           "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
       - name: Bundle runtimes
         shell: pwsh
