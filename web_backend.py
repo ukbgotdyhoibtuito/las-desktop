@@ -91,6 +91,12 @@ class DesktopAPI:
         if not job:
             return False
         job["cancel"].set()
+        response = job.get("response")
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
         return True
 
     def start_model(self, model_path, projector_path=""):
@@ -139,6 +145,7 @@ class DesktopAPI:
                 )
                 started = time.perf_counter()
                 with engine.LOCAL_OPENER.open(request, timeout=3600) as response:
+                    job["response"] = response
                     while not job["cancel"].is_set():
                         line = response.readline()
                         if not line:
@@ -249,7 +256,8 @@ class DesktopAPI:
             return {"error": "이미지 크기는 20MB 이하만 지원합니다."}
         folder = engine.DATA / "attachments"
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / (uuid.uuid4().hex + ".png")
+        suffix = {"png": ".png", "jpeg": ".jpg", "webp": ".webp"}[match.group(1)]
+        path = folder / (uuid.uuid4().hex + suffix)
         path.write_bytes(raw)
         return {"path": str(path), "name": Path(str(name)).name}
 
@@ -278,6 +286,17 @@ class DesktopAPI:
         return {"items": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
                           for p in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
                           if p.is_file()]}
+
+    def get_output_image(self, name):
+        import mimetypes
+        filename = Path(str(name)).name
+        path = (engine.DATA / "outputs" / filename).resolve()
+        if path.parent != (engine.DATA / "outputs").resolve() or not path.is_file():
+            return ""
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if not mime.startswith("image/") or path.stat().st_size > 25 * 1024 * 1024:
+            return ""
+        return "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
     def save_settings(self, values):
         if not isinstance(values, dict):
