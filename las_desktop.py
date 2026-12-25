@@ -320,6 +320,14 @@ QFrame#ModelCard QLabel#Desc{font-size:13px;}
 QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-height:18px;max-height:18px;padding:0 8px;font-size:11px;}
 QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
 QPushButton#Copy:hover{background:@tn;}
+QLabel#Message{font-family:'Pretendard';font-size:15px;}
+QLabel#Time{color:@muted;font-size:12px;padding:0 4px;}
+QFrame#PlusMenu{background:@sf;border:1px solid @hv9;border-radius:16px;}
+QPushButton#PlusItem{background:transparent;border:0;border-radius:10px;min-height:46px;padding:0;}
+QPushButton#PlusItem:hover{background:@hv9;}
+QPushButton#PlusItem QLabel{background:transparent;}
+QPushButton#PlusItem QLabel#PlusTitle{font-size:14px;font-weight:600;}
+QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
 /* END WEB-AGENT */
 """
 
@@ -362,6 +370,11 @@ NAV_ICONS = {
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
     "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
     "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "edit": '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    "regen": '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+    "file": '<path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',
+    "screen": '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "agent": '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
     "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     "update": '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
@@ -407,6 +420,7 @@ class RichMessageLabel(QLabel):
         self.linkActivated.connect(self._handle_link)
         self._blocks: list[tuple[str, str]] = []
         self.raw_text = ""
+        self.setObjectName("Message")
         self.setText(text)
 
     def setText(self, text: str) -> None:
@@ -986,7 +1000,7 @@ class MainWindow(QMainWindow):
         self.model_box.setObjectName("ModelSelector")
         self.model_box.setToolTip("대화 모델 바꾸기")
         self.model_box.setPlaceholderText("모델 선택")
-        self.model_box.currentTextChanged.connect(self.set_model)
+        self.model_box.currentIndexChanged.connect(lambda index: self.set_model(self.model_box.currentData() or ""))
         top_row.addWidget(self.model_box)
         self.status = StatusPill("○ 모델 미선택")
         self.status.hide()
@@ -1241,6 +1255,14 @@ class MainWindow(QMainWindow):
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return page
+
+    def model_label(self, filename: str) -> str:
+        for entry in MODEL_CATALOG:
+            if self.saved_file_for(entry) == filename:
+                return entry["name"]
+        name = re.sub(r"\.gguf$", "", filename, flags=re.I)
+        name = re.sub(r"[-_.](i?q\d\w*|f16|f32|bf16)$", "", name, flags=re.I)
+        return name.replace("-", " ").replace("_", " ")
 
     def set_library_kind(self, kind: str) -> None:
         self.lib_kind = kind
@@ -2239,7 +2261,7 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{model_path.name}\n{size_gb:.1f} GB{fit}")
             item.setData(Qt.ItemDataRole.UserRole, model_path.name)
             self.model_list.addItem(item)
-            self.model_box.addItem(model_path.name, model_path.name)
+            self.model_box.addItem(self.model_label(model_path.name), model_path.name)
         if previous and self.model_box.findData(previous) >= 0:
             self.model_box.setCurrentIndex(self.model_box.findData(previous))
         elif self.model_box.count():
@@ -2358,7 +2380,7 @@ class MainWindow(QMainWindow):
 
     def catalog_card_clicked(self, entry: dict, saved_file: str) -> None:
         if saved_file:
-            self.model_box.setCurrentText(saved_file)
+            self.model_box.setCurrentIndex(self.model_box.findData(saved_file))
             self.navigate("chat")
             self.connect_engine()
             return
@@ -2509,7 +2531,7 @@ class MainWindow(QMainWindow):
     def use_model(self) -> None:
         item = self.model_list.currentItem()
         if item:
-            self.model_box.setCurrentText(item.data(Qt.ItemDataRole.UserRole))
+            self.model_box.setCurrentIndex(self.model_box.findData(item.data(Qt.ItemDataRole.UserRole)))
             self.navigate("chat")
 
     def delete_model(self) -> None:
@@ -2585,14 +2607,42 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "실행 엔진", message)
 
     def show_attach_menu(self) -> None:
-        menu = QMenu(self)
-        menu.addAction("파일 첨부", self.attach_image)
-        menu.addAction("화면 캡처", self.capture_screen)
-        agent = menu.addAction("에이전트 모드")
-        agent.setCheckable(True)
-        agent.setChecked(self.agent_mode.isChecked())
-        agent.toggled.connect(self.agent_mode.setChecked)
-        menu.exec(self.attach_button.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6)))
+        menu = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        menu.setObjectName("PlusMenu")
+        menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box = QVBoxLayout(menu)
+        box.setContentsMargins(6, 6, 6, 6)
+        box.setSpacing(2)
+        agent_on = self.agent_mode.isChecked()
+        for key, title, note, action in (
+            ("file", "파일 첨부", "이미지·문서를 대화에 넣기", self.attach_image),
+            ("screen", "화면 캡처", "영역을 골라 첨부", self.capture_screen),
+            ("agent", "에이전트 모드" + ("  ✓" if agent_on else ""), "파일·터미널 도구 사용",
+             lambda: self.agent_mode.setChecked(not agent_on)),
+        ):
+            button = QPushButton()
+            button.setObjectName("PlusItem")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            row = QHBoxLayout(button)
+            row.setContentsMargins(10, 4, 14, 4)
+            row.setSpacing(12)
+            icon = QLabel()
+            icon.setPixmap(nav_icon(key, "#8b8f98").pixmap(18, 18))
+            row.addWidget(icon)
+            text = QVBoxLayout()
+            text.setSpacing(0)
+            for value, name in ((title, "PlusTitle"), (note, "PlusSub")):
+                label = QLabel(value)
+                label.setObjectName(name)
+                text.addWidget(label)
+            row.addLayout(text, 1)
+            button.clicked.connect(lambda checked=False, run=action: (menu.close(), run()))
+            box.addWidget(button)
+        menu.setFixedWidth(250)
+        menu.adjustSize()
+        menu.move(self.attach_button.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 8)))
+        menu.show()
 
     def use_example(self, text: str) -> None:
         # 그림·파일을 만드는 예시는 도구가 필요해 에이전트 모드를 켠다
@@ -2711,6 +2761,34 @@ class MainWindow(QMainWindow):
                 item.widget().deleteLater()
         self.messages.addStretch(1)
         self.set_empty_chat(True)
+        self.user_count = 0
+        self.regen_button = None
+
+    def rewind(self, turn: int, resend: bool = False) -> None:
+        """turn 번째 질문부터 지우고 입력창에 되돌린다. resend 면 바로 다시 보낸다."""
+        if not self.chat_id or (self.worker and self.worker.isRunning()):
+            return
+        message = self.db.execute(
+            "SELECT id,content FROM messages WHERE chat_id=? AND role='user' ORDER BY id LIMIT 1 OFFSET ?",
+            (self.chat_id, turn)).fetchone()
+        if not message:
+            return
+        files = [Path(row["file_path"]) for row in self.db.execute(
+            "SELECT file_path FROM message_attachments WHERE message_id=? ORDER BY id", (message["id"],))]
+        self.db.execute("DELETE FROM message_attachments WHERE message_id IN "
+                        "(SELECT id FROM messages WHERE chat_id=? AND id>=?)", (self.chat_id, message["id"]))
+        self.db.execute("DELETE FROM messages WHERE chat_id=? AND id>=?", (self.chat_id, message["id"]))
+        self.db.commit()
+        current = self.db.execute("SELECT id FROM chats WHERE id=?", (self.chat_id,)).fetchone()
+        item = QListWidgetItem()
+        item.setData(Qt.ItemDataRole.UserRole, current["id"])
+        self.open_chat(item)
+        self.pending_attachments = [path for path in files if path.is_file()]
+        self.update_attachment_info()
+        self.input.setPlainText(message["content"])
+        self.input.setFocus()
+        if resend:
+            self.send_message()
 
     def show_welcome(self) -> None:
         self.clear_messages()
@@ -2726,7 +2804,8 @@ class MainWindow(QMainWindow):
             else:
                 self.welcome_hint.setText('받은 모델이 없어요  ·  <a href="models" style="color:#6b8cff;">모델 받으러 가기</a>')
 
-    def bubble(self, role: str, text: str, attachments: list[str] | None = None) -> QLabel:
+    def bubble(self, role: str, text: str, attachments: list[str] | None = None,
+               created: float | None = None) -> QLabel:
         self.set_empty_chat(False)
         is_user = role == "user"
         frame = QFrame()
@@ -2740,17 +2819,6 @@ class MainWindow(QMainWindow):
             attachment_label = QLabel(f"📎 {name}")
             attachment_label.setObjectName("Muted")
             frame_layout.addWidget(attachment_label)
-        if not is_user:  # 웹처럼 답변 아래 왼쪽에 작은 아이콘
-            actions = QHBoxLayout()
-            copy_button = QPushButton()
-            copy_button.setObjectName("Copy")
-            copy_button.setIcon(nav_icon("copy", "#8b8f98"))
-            copy_button.setCursor(Qt.CursorShape.PointingHandCursor)
-            copy_button.setToolTip("답변 복사")
-            copy_button.clicked.connect(lambda checked=False, target=label: QApplication.clipboard().setText(target.raw_text))
-            actions.addWidget(copy_button)
-            actions.addStretch(1)
-            frame_layout.addLayout(actions)
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
@@ -2765,10 +2833,48 @@ class MainWindow(QMainWindow):
             frame.setFixedWidth(min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
             row_layout.addStretch(1)
             row_layout.addWidget(frame)
+            self.user_count += 1
         else:
             frame_layout.setContentsMargins(2, 2, 2, 2)
             row_layout.addWidget(frame, 1)
-        self.messages.insertWidget(max(0, self.messages.count() - 1), row)
+        # 웹처럼 말풍선 밖 아래에: 질문은 시간·편집·복사(오른쪽), 답변은 복사·다시 생성·시간(왼쪽)
+        turn = max(0, self.user_count - 1)
+        stamp = time.localtime(created or time.time())
+        when = QLabel(f"{'오전' if stamp.tm_hour < 12 else '오후'} {stamp.tm_hour % 12 or 12}:{stamp.tm_min:02d}")
+        when.setObjectName("Time")
+
+        def action(key: str, tip: str, run) -> QPushButton:
+            button = QPushButton()
+            button.setObjectName("Copy")
+            button.setIcon(nav_icon(key, "#8b8f98"))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(tip)
+            button.clicked.connect(lambda checked=False: run())
+            return button
+
+        actions = QHBoxLayout()
+        actions.setSpacing(2)
+        copy = action("copy", "복사", lambda: QApplication.clipboard().setText(label.raw_text))
+        if is_user:
+            actions.addStretch(1)
+            actions.addWidget(when)
+            actions.addWidget(action("edit", "편집", lambda: self.rewind(turn)))
+            actions.addWidget(copy)
+        else:
+            if self.regen_button is not None:
+                self.regen_button.hide()
+            self.regen_button = action("regen", "다시 생성", lambda: self.rewind(turn, resend=True))
+            actions.addWidget(copy)
+            actions.addWidget(self.regen_button)
+            actions.addWidget(when)
+            actions.addStretch(1)
+        group = QWidget()
+        column = QVBoxLayout(group)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(2)
+        column.addWidget(row)
+        column.addLayout(actions)
+        self.messages.insertWidget(max(0, self.messages.count() - 1), group)
         self.scroll_to_bottom()
         return label
 
@@ -2833,10 +2939,12 @@ class MainWindow(QMainWindow):
             return
         self.chat_title.setText(chat["title"])
         if chat["model"]:
-            self.model_box.setCurrentText(chat["model"])
+            index = self.model_box.findData(chat["model"])
+            if index >= 0:
+                self.model_box.setCurrentIndex(index)
         self.clear_messages()
         rows = self.db.execute(
-            "SELECT id,role,content FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
+            "SELECT id,role,content,created FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
         ).fetchall()
         for message in rows:
             names = [
@@ -2846,7 +2954,7 @@ class MainWindow(QMainWindow):
                     (message["id"],),
                 ).fetchall()
             ]
-            self.bubble(message["role"], message["content"], names)
+            self.bubble(message["role"], message["content"], names, message["created"])
         self.navigate("chat")
 
     def delete_chat(self) -> None:
