@@ -47,9 +47,14 @@ jobs:
       - name: Calculate Qt build number
         id: qt-version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # The Qt workflow was split from the shared workflow; preserve the old Qt build sequence.
-          $buildNumber = [int]$env:GITHUB_RUN_NUMBER + 14
+          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate | ConvertFrom-Json
+          $numbers = @($releases | ForEach-Object {
+            if ($_.tag_name -match '^qt-build-(\d+)$') { [int]$Matches[1] }
+          })
+          $buildNumber = if ($numbers.Count) { ($numbers | Measure-Object -Maximum).Maximum + 1 } else { 15 }
           "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
       - name: Bundle runtimes
         shell: pwsh
