@@ -489,18 +489,18 @@ class AgentRunner:
                 content = message.get("content") or ""
                 tool_calls = message.get("tool_calls") or []
                 if not tool_calls:
-                    self.completed.emit(content or "모델이 텍스트 응답을 반환하지 않았습니다.")
+                    self.completed(content or "모델이 텍스트 응답을 반환하지 않았습니다.")
                     return
                 assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
                 messages.append(assistant_message)
 
                 for call in tool_calls:
                     if self.cancel_event.is_set():
-                        self.completed.emit("에이전트 작업이 중지되었습니다.")
+                        self.completed("에이전트 작업이 중지되었습니다.")
                         return
                     tool_count += 1
                     if tool_count > MAX_TOOL_CALLS:
-                        self.completed.emit("이번 요청의 도구 실행 한도에 도달했습니다. 작업을 나누어 다시 요청해 주세요.")
+                        self.completed("이번 요청의 도구 실행 한도에 도달했습니다. 작업을 나누어 다시 요청해 주세요.")
                         return
                     function = call.get("function") or {}
                     name = function.get("name", "")
@@ -522,7 +522,7 @@ class AgentRunner:
                                 self.tool_event(dict(event))
                                 approval = ApprovalRequest(name, arguments, approval_summary(name, arguments),
                                                            approval_info(name, arguments))
-                                self.activity.emit("사용자 승인을 기다리고 있습니다…")
+                                self.activity("사용자 승인을 기다리고 있습니다…")
                                 self.approval_requested(approval)
                                 if not approval.event.wait(300):
                                     result = {"error": "사용자 승인 대기 시간이 초과되었습니다."}
@@ -534,10 +534,10 @@ class AgentRunner:
                                     event["state"] = "denied"
                                 else:
                                     event["state"] = "running"
-                                    self.tool_event.emit(dict(event))
+                                    self.tool_event(dict(event))
                                     result = execute_tool(name, arguments)
                         else:
-                            self.tool_event.emit(dict(event))
+                            self.tool_event(dict(event))
                             result = execute_tool(name, arguments)
                     except Exception as exc:
                         result = {"error": str(exc)}
@@ -548,21 +548,21 @@ class AgentRunner:
                         event["state"] = "done"
                         if name == "terminal_run":
                             event["note"] = f"종료 코드 {result.get('exit_code')}"
-                    self.tool_event.emit(dict(event))
+                    self.tool_event(dict(event))
                     messages.append({
                         "role": "tool",
                         "tool_call_id": call.get("id", f"tool-{tool_count}"),
                         "content": json.dumps(result, ensure_ascii=False),
                     })
                     if "error" in result:
-                        self.activity.emit(f"도구 오류: {result['error']}")
+                        self.activity(f"도구 오류: {result['error']}")
                     elif result.get("cancelled"):
-                        self.activity.emit("사용자가 작업을 거부했습니다.")
+                        self.activity("사용자가 작업을 거부했습니다.")
                     else:
-                        self.activity.emit(f"도구 실행 완료: {name}")
-            self.completed.emit("에이전트의 최대 작업 단계에 도달했습니다. 남은 작업이 있으면 이어서 요청해 주세요.")
+                        self.activity(f"도구 실행 완료: {name}")
+            self.completed("에이전트의 최대 작업 단계에 도달했습니다. 남은 작업이 있으면 이어서 요청해 주세요.")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:1000]
             self.failed(f"로컬 모델 엔진 오류 ({exc.code}): {detail}")
         except Exception as exc:
-            self.failed.emit(str(exc))
+            self.failed(str(exc))
