@@ -13,6 +13,8 @@ from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
+from markdown_it import MarkdownIt
+from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
@@ -391,9 +393,7 @@ def make_arrow_icon(theme: str) -> str:
 
 
 class RichMessageLabel(QLabel):
-    """Markdown message label with native code-block cards and a safe static preview."""
-    _FENCE = re.compile(r"\`\`\`([^\n]*)\n?([\s\S]*?)(?:\`\`\`|$)")
-
+    """Web-style Markdown renderer with copy/save controls and a safe static preview."""
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
         self.setWordWrap(True)
@@ -401,74 +401,132 @@ class RichMessageLabel(QLabel):
         self.setOpenExternalLinks(False)
         self.linkActivated.connect(self._handle_link)
         self._blocks: list[tuple[str, str]] = []
+        self.raw_text = ""
         self.setText(text)
 
     def setText(self, text: str) -> None:
-        source = str(text or "")
+        self.raw_text = str(text or "")
         self._blocks = []
-        chunks = []
-        cursor = 0
-        for match in self._FENCE.finditer(source):
-            chunks.append(self._plain_html(source[cursor:match.start()]))
-            language = match.group(1).strip().lower() or "코드"
-            code = match.group(2).rstrip("\n")
-            index = len(self._blocks)
-            self._blocks.append((language, code))
-            preview = ""
-            if language in {"html", "htm", "svg"} or (language == "코드" and re.match(r"\s*(<!doctype html|<html|<svg)", code, re.I)):
-                preview = f'<a href="preview:{index}">미리보기</a>'
-            chunks.append(
-                '<table width="100%" cellspacing="0" cellpadding="0" '
-                'style="border:1px solid #77777744;border-radius:9px;background:#8888880b;">'
-                '<tr><td style="padding:5px 9px;border-bottom:1px solid #77777733;">'
-                f'<span style="color:#888888;font-size:small;">{html.escape(language)}</span>'
-                f'<span style="float:right;"><a href="copy:{index}">복사</a>　{preview}</span>'
-                '</td></tr><tr><td style="padding:9px;">'
-                f'<pre style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:9pt;">{html.escape(code)}</pre>'
-                '</td></tr></table>'
-            )
-            cursor = match.end()
-        chunks.append(self._plain_html(source[cursor:]))
-        super().setText("".join(chunks))
+        parser = MarkdownIt("gfm-like", {"html": False, "linkify": True, "breaks": True})
+        tasklists_plugin(parser)
 
-    @staticmethod
-    def _plain_html(value: str) -> str:
-        value = html.escape(value)
-        value = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", value)
-        value = re.sub(r"\`([^\`\n]+)\`", r'<span style="font-family:Consolas,monospace;">\1</span>', value)
-        return '<div style="white-space:pre-wrap;">' + value + '</div>' if value else ""
+        def render_fence(tokens, idx, options, env):
+            token = tokens[idx]
+            language = (token.info or "").strip().split(maxsplit=1)[0].lower() if token.info else ""
+            code = token.content.rstrip("\n")
+            index = len(self._blocks)
+            self._blocks.append((language or "코드", code))
+            is_previewable = language in {"html", "htm", "svg"} or (
+                not language and bool(re.match(r"\s*(<!doctype html|<html|<svg)", code, re.I))
+            )
+            preview_link = f'<a href="preview:{index}" style="color:@accent;text-decoration:none;">미리보기</a>' if is_previewable else ""
+            return (
+                '<table width="100%" cellspacing="0" cellpadding="0" '
+                'style="border:1px solid @border;border-radius:10px;background:@surface2;margin:8px 0;">'
+                '<tr><td style="padding:7px 11px;border-bottom:1px solid @border;">'
+                f'<span style="color:@muted;font-size:small;">{html.escape(language or "코드")}</span>'
+                '<span style="float:right;">'
+                f'<a href="save:{index}" style="color:@accent;text-decoration:none;">저장</a>&nbsp;&nbsp;'
+                f'{preview_link}&nbsp;&nbsp;'
+                f'<a href="copy:{index}" style="color:@accent;text-decoration:none;">복사</a>'
+                '</span></td></tr><tr><td style="padding:10px 12px;">'
+                f'<pre style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:9pt;margin:0;">'
+                f'{html.escape(code)}</pre></td></tr></table>'
+            )
+
+        parser.renderer.rules["fence"] = render_fence
+        rendered = parser.render(self.raw_text)
+        colors = PALETTES.get("dark", PALETTES["dark"])
+        # Inherit the active Qt theme rather than hard-coding dark-mode colors.
+        palette = self.palette()
+        text_color = palette.color(QPalette.ColorRole.Text).name()
+        base_color = palette.color(QPalette.ColorRole.Base).name()
+        mid_color = palette.color(QPalette.ColorRole.Mid).name()
+        accent_color = palette.color(QPalette.ColorRole.Highlight).name()
+        rendered = (rendered.replace("@accent", accent_color)
+                    .replace("@border", mid_color)
+                    .replace("@surface2", base_color)
+                    .replace("@muted", palette.color(QPalette.ColorRole.PlaceholderText).name()))
+        stylesheet = f"""
+        body {{ color:{text_color}; font-family:'Segoe UI','Malgun Gothic',sans-serif; font-size:10pt; }}
+        p {{ margin:0 0 10px 0; line-height:1.65; }}
+        h1,h2,h3,h4,h5,h6 {{ margin:15px 0 7px 0; font-weight:650; }}
+        h1 {{ font-size:1.4em; }} h2 {{ font-size:1.22em; border-bottom:1px solid {mid_color}; padding-bottom:4px; }}
+        h3 {{ font-size:1.08em; }}
+        ul,ol {{ margin:0 0 10px 0; padding-left:24px; }}
+        li {{ margin:3px 0; }}
+        blockquote {{ margin:0 0 10px 0; padding:7px 13px; border-left:3px solid {accent_color}; background:{base_color}; }}
+        hr {{ border:0; border-top:1px solid {mid_color}; }}
+        a {{ color:{accent_color}; text-decoration:none; }}
+        code {{ background:{base_color}; border:1px solid {mid_color}; border-radius:5px; padding:1px 5px; }}
+        table {{ border-collapse:collapse; }}
+        th,td {{ padding:7px 10px; border:1px solid {mid_color}; }}
+        th {{ background:{base_color}; font-weight:600; }}
+        """
+        super().setText(f'<style>{stylesheet}</style><div>{rendered}</div>')
 
     def _handle_link(self, url: str) -> None:
-        action, _, raw_index = url.partition(":")
+        parsed = QUrl(url)
+        action = parsed.scheme().lower()
+        raw_index = parsed.path()
+        if action in {"http", "https", "mailto"}:
+            QDesktopServices.openUrl(parsed)
+            return
         if not raw_index.isdigit():
             return
         index = int(raw_index)
         if not 0 <= index < len(self._blocks):
             return
-        _, code = self._blocks[index]
+        language, code = self._blocks[index]
         if action == "copy":
             QApplication.clipboard().setText(code)
         elif action == "preview":
-            self._show_preview(code)
+            self._show_preview(language, code)
+        elif action == "save":
+            extension_map = {"javascript":"js", "typescript":"ts", "python":"py", "markdown":"md",
+                             "html":"html", "htm":"html", "svg":"svg", "bash":"sh", "shell":"sh"}
+            extension = extension_map.get(language, language if re.fullmatch(r"[a-z0-9]{1,5}", language) else "txt")
+            path, _ = QFileDialog.getSaveFileName(self, "코드 저장", f"code.{extension}", "모든 파일 (*)")
+            if path:
+                try:
+                    Path(path).write_text(code, encoding="utf-8")
+                except OSError as exc:
+                    QMessageBox.warning(self, "저장 실패", str(exc))
 
-    def _show_preview(self, code: str) -> None:
-        # QTextBrowser renders static HTML only; scripts and active embedded content are removed.
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form)\b[^>]*/?>", "", safe, flags=re.I)
-        safe = re.sub(r"\s(on[a-z]+)\s*=\s*(['\"]).*?\2", "", safe, flags=re.I)
-        safe = re.sub(r"\s(src|href)\s*=\s*(['\"])\s*(https?:|file:|javascript:)[^'\"]*\2", "", safe, flags=re.I)
+    def _show_preview(self, language: str, code: str) -> None:
+        # The preview is deliberately static: scripts, embedded apps and external resources are disabled.
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
+        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*/?>", "", safe, flags=re.I)
+        safe = re.sub(r"\s+on[a-z]+\s*=\s*(['\"]).*?\1", "", safe, flags=re.I)
+        safe = re.sub(r"\s+(src|href)\s*=\s*(['\"])\s*(https?:|file:|javascript:|data:text/html)[^'\"]*\2", "", safe, flags=re.I)
+        safe = re.sub(r"@import[^;]+;?|url\(\s*(['\"]?)(https?:|file:|javascript:)[^)]+\)", "", safe, flags=re.I)
         dialog = QDialog(self.window())
         dialog.setWindowTitle("코드 미리보기")
         dialog.resize(900, 640)
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+        header = QHBoxLayout()
+        title = QLabel("미리보기")
+        title.setStyleSheet("font-size:14px;font-weight:600;")
+        header.addWidget(title)
+        header.addStretch(1)
+        copy_button = QPushButton("복사")
+        copy_button.setObjectName("Quiet")
+        copy_button.clicked.connect(lambda: QApplication.clipboard().setText(code))
+        header.addWidget(copy_button)
+        close_button = QPushButton("닫기")
+        close_button.setObjectName("Quiet")
+        close_button.clicked.connect(dialog.accept)
+        header.addWidget(close_button)
+        layout.addLayout(header)
         browser = QTextBrowser()
+        browser.setOpenLinks(False)
         browser.setOpenExternalLinks(False)
-        browser.setHtml(safe)
-        layout.addWidget(browser)
-        close = QPushButton("닫기")
-        close.setObjectName("Quiet")
-        close.clicked.connect(dialog.accept)
-        layout.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        browser.setFrameShape(QFrame.Shape.NoFrame)
+        browser.setStyleSheet("QTextBrowser{border:1px solid palette(mid);border-radius:12px;padding:10px;background:palette(base);}")
+        browser.setHtml(safe if re.search(r"<\s*(html|body|svg)\b", safe, re.I) else f"<pre>{html.escape(safe)}</pre>")
+        layout.addWidget(browser, 1)
         dialog.exec()
 
 
@@ -2655,7 +2713,7 @@ class MainWindow(QMainWindow):
             copy_button = QPushButton("복사")
             copy_button.setObjectName("Quiet")
             copy_button.setToolTip("답변 전체를 클립보드에 복사")
-            copy_button.clicked.connect(lambda checked=False, target=label: QApplication.clipboard().setText(target.text()))
+            copy_button.clicked.connect(lambda checked=False, target=label: QApplication.clipboard().setText(target.raw_text))
             actions.addWidget(copy_button)
             frame_layout.addLayout(actions)
         row = QWidget()

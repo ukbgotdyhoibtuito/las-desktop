@@ -1,1 +1,3 @@
 PySide6>=6.9,<7
+markdown-it-py[linkify]>=3.0,<4
+mdit-py-plugins>=0.4,<1
