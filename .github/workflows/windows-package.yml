@@ -7,6 +7,7 @@ on:
     paths:
       - "las_desktop.py"
       - "web_desktop.py"
+      - "web_updater.py"
       - "web_backend.py"
       - "engine_core.py"
       - "web_imagegen.py"
@@ -56,7 +57,7 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py web_desktop.py web_backend.py web_agent.py engine_core.py web_imagegen.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
+          python -m py_compile las_desktop.py web_desktop.py web_backend.py web_agent.py engine_core.py web_imagegen.py web_updater.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
           node --check webui/app.js
           node --check webui/app.js
 
@@ -81,6 +82,7 @@ jobs:
           New-Item -ItemType Directory -Force "dist/Local AI Studio Web/data" | Out-Null
           Copy-Item -Recurse "dist/Local AI Studio/runtime" "dist/Local AI Studio Web/runtime"
           Copy-Item README.md "dist/Local AI Studio Web/README.md"
+          Set-Content -Path "dist/Local AI Studio Web/build.txt" -Value "${{ github.run_number }}"
 
       - name: Create portable ZIP
         shell: pwsh
@@ -110,4 +112,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" "Local-AI-Studio-Windows-x64.zip" --target "${{ github.sha }}" --title "Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest
+          gh release create "build-${{ github.run_number }}" "Local-AI-Studio-Windows-x64.zip" "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" --target "${{ github.sha }}" --title "Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest

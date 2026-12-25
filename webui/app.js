@@ -45,3 +45,11 @@ $("#screenCapture").onclick=()=>beginScreenCapture().catch(showError);$("#captur
 $("#agentSend").onclick=()=>runAgent().catch(showError);$("#agentPrompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();runAgent().catch(showError)}};$("#agentStop").onclick=()=>activeAgentJob?call("cancel_job",activeAgentJob):null;
 $("#refreshState").onclick=()=>refresh().catch(showError);$("#startModel").onclick=()=>startModel().catch(showError);$("#stopModel").onclick=async()=>{try{await call("stop_model");await refresh();toast("모델 중지")}catch(e){showError(e)}};$("#searchModels").onclick=()=>searchModels().catch(showError);$("#loadRepo").onclick=()=>loadRepo().catch(showError);$("#generateImage").onclick=()=>makeImage().catch(showError);$("#loadImageRepo").onclick=()=>loadImageRepo().catch(showError);$("#refreshLibrary").onclick=()=>loadLibrary().catch(showError);
 $("#saveSettings").onclick=async()=>{try{const r=await call("save_settings",{theme:$("#theme").value,ctx:+$("#ctx").value,max_tokens:+$("#maxTokens").value,temperature:+$("#temperature").value});state.settings=r.settings;document.documentElement.dataset.theme=r.settings.theme==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):r.settings.theme;toast("설정을 저장했습니다.")}catch(e){showError(e)}};
+
+// 제목 표시줄 색을 테마에 맞춘다
+new MutationObserver(()=>window.pywebview?.api?.window_theme(document.documentElement.dataset.theme)).observe(document.documentElement,{attributeFilter:["data-theme"]});
+let updateReady=false;
+$("#updateBtn").onclick=async()=>{const b=$("#updateBtn"),t=$("#updateText");b.disabled=true;
+try{if(updateReady){t.textContent="받는 중… 끝나면 앱이 다시 켜져요. (몇 분 걸릴 수 있어요)";const r=await call("update_install");if(r?.error)throw new Error(r.error);return}
+t.textContent="확인하는 중…";const r=await call("update_check");t.textContent=r.message;if(r.latest){updateReady=true;b.textContent="받아서 다시 시작"}b.disabled=false}
+catch(e){t.textContent=e.message||String(e);b.disabled=false}};

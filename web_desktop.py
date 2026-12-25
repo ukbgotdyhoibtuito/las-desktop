@@ -4,10 +4,12 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import threading
 from pathlib import Path
 
 import webview
 
+import web_updater
 from engine_core import DATA
 from web_backend import DesktopAPI
 
@@ -23,14 +25,54 @@ def unblock_own_files():
             pass  # 표시가 없거나 쓰기 권한이 없는 경우
 
 
+class AppAPI(DesktopAPI):
+    """창 제목 표시줄 색과 앱 업데이트를 더한 API."""
+
+    _window = None  # 밑줄 이름은 화면 쪽에 노출되지 않는다
+
+    def window_theme(self, theme):
+        if sys.platform != "win32" or self._window is None:
+            return {"ok": False}
+        try:
+            hwnd = ctypes.c_void_p(int(self._window.native.Handle.ToInt64()))
+            dark = theme != "light"
+            # 20: 어두운 제목 표시줄, 35: 표시줄 색 (0x00BBGGRR, Windows 11)
+            for attribute, value in ((20, int(dark)), (35, 0x1C1918 if dark else 0xF8F6F5)):
+                data = ctypes.c_int(value)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(data), 4)
+        except Exception:
+            return {"ok": False}
+        return {"ok": True}
+
+    def update_check(self):
+        current = web_updater.current_build()
+        if not web_updater.can_update():
+            return {"current": current, "message": "소스로 실행 중이라 앱 내 업데이트를 쓸 수 없어요."}
+        try:
+            latest = web_updater.latest_release()["build"]
+        except Exception as exc:
+            return {"current": current, "message": f"업데이트를 확인하지 못했어요: {exc}"}
+        if latest <= current:
+            return {"current": current, "message": "이미 최신 버전이에요."}
+        return {"current": current, "latest": latest, "message": f"새 빌드 {latest}이 있어요."}
+
+    def update_install(self):
+        try:
+            web_updater.download_and_launch(web_updater.latest_release())
+        except Exception as exc:
+            return {"error": f"업데이트하지 못했어요: {exc}"}
+        threading.Timer(0.8, self._window.destroy).start()
+        return {"ok": True}
+
+
 def main():
     unblock_own_files()
-    api = DesktopAPI()
+    api = AppAPI()
     ui = Path(__file__).resolve().parent / "webui" / "index.html"
     if not ui.is_file():
         raise RuntimeError(f"웹 프론트엔드 파일을 찾을 수 없습니다: {ui}")
     window = webview.create_window(
-        "✳ Local AI Studio",
+        "Local AI Studio",
         "webui/index.html",
         js_api=api,
         width=1440,
@@ -39,6 +81,8 @@ def main():
         text_select=True,
         background_color="#121316",
     )
+    api._window = window
+    window.events.shown += lambda: api.window_theme(api.settings.get("theme", "dark"))
     try:
         webview.start(gui="edgechromium", debug=False, private_mode=False, storage_path=str(DATA / "webview"))
     except Exception as exc:
