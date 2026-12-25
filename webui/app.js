@@ -53,3 +53,18 @@ $("#updateBtn").onclick=async()=>{const b=$("#updateBtn"),t=$("#updateText");b.d
 try{if(updateReady){t.textContent="받는 중… 끝나면 앱이 다시 켜져요. (몇 분 걸릴 수 있어요)";const r=await call("update_install");if(r?.error)throw new Error(r.error);return}
 t.textContent="확인하는 중…";const r=await call("update_check");t.textContent=r.message;if(r.latest){updateReady=true;b.textContent="받아서 다시 시작"}b.disabled=false}
 catch(e){t.textContent=e.message||String(e);b.disabled=false}};
+
+
+// Web UI parity interactions: attachment menu and modal-style settings.
+(()=>{
+ const menu=$("#plusMenu"),toggle=$("#plusMenuButton"),settings=$("#page-settings"),close=$("#closeSettings");
+ if(menu&&toggle){
+  toggle.setAttribute("aria-expanded","false");
+  toggle.onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden;toggle.setAttribute("aria-expanded",String(!menu.hidden))};
+  menu.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{menu.hidden=true;toggle.setAttribute("aria-expanded","false")}));
+  document.addEventListener("pointerdown",e=>{if(!menu.hidden&&!menu.contains(e.target)&&!toggle.contains(e.target)){menu.hidden=true;toggle.setAttribute("aria-expanded","false")}});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"){menu.hidden=true;toggle.setAttribute("aria-expanded","false")}});
+ }
+ if(close)close.onclick=()=>page("chat");
+ if(settings)settings.addEventListener("click",e=>{if(e.target===settings)page("chat")});
+})();
