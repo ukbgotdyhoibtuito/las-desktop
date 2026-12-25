@@ -1591,33 +1591,7 @@ class MainWindow(QMainWindow):
         result_box.addWidget(self.img_result_save, 0, Qt.AlignmentFlag.AlignRight)
         workspace.addWidget(result_card, 0, 0, 2, 1)
 
-        history_card, history_box = self.card("이전 이미지")
-        self.img_gallery = QListWidget()
-        self.img_gallery.setObjectName("ImageGallery")
-        self.img_gallery.setViewMode(QListWidget.ViewMode.IconMode)
-        self.img_gallery.setIconSize(QSize(92, 76))
-        self.img_gallery.setGridSize(QSize(112, 104))
-        self.img_gallery.setMaximumHeight(132)
-        self.img_gallery.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self.img_gallery.setMovement(QListWidget.Movement.Static)
-        self.img_gallery.itemClicked.connect(self.open_generated_image)
-        history_box.addWidget(self.img_gallery)
-        workspace.addWidget(history_card, 1, 1)
-
-        # Model downloads are managed from the dedicated Model Management tab.
-        # Keep lightweight progress widgets available for downloads launched from that tab.
-        self.img_dl_bar = QProgressBar()
-        self.img_dl_bar.setTextVisible(False)
-        self.img_dl_bar.setFixedHeight(5)
-        self.img_dl_bar.setVisible(False)
-        prompt_box.addWidget(self.img_dl_bar)
-        self.img_dl_text = QLabel("")
-        self.img_dl_text.setObjectName("Muted")
-        self.img_dl_text.setWordWrap(True)
-        prompt_box.addWidget(self.img_dl_text)
-
         layout.addLayout(workspace)
-        self.refresh_image_history()
         return page
 
     def refresh_image_history(self) -> None:
