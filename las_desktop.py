@@ -1589,7 +1589,7 @@ class MainWindow(QMainWindow):
         self.img_result_save.setEnabled(False)
         self.img_result_save.clicked.connect(self.save_generated_image)
         result_box.addWidget(self.img_result_save, 0, Qt.AlignmentFlag.AlignRight)
-        workspace.addWidget(result_card, 0, 0, 2, 1)
+        workspace.addWidget(result_card, 0, 0)
 
         layout.addLayout(workspace)
         return page
