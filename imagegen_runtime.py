@@ -23,6 +23,12 @@ IMAGE_CATALOG = [
      "gb": 2.0, "lang": "영어 프롬프트", "desc": "가볍고 빠른 기본 모델. 512px 정도에서 잘 맞습니다."},
     {"key": "sdxl", "name": "Stable Diffusion XL 1.0", "repo": "gpustack/stable-diffusion-xl-base-1.0-GGUF",
      "gb": 5.5, "lang": "영어 프롬프트", "desc": "더 선명한 1024px 이미지. VRAM과 시간이 더 필요합니다."},
+    {"key": "sd-turbo", "name": "Stable Diffusion Turbo", "repo": "samoudi/sd-turbo-gguf",
+     "gb": 1.9, "lang": "영어 프롬프트", "desc": "빠른 생성에 초점을 둔 경량 모델. 512px, 약 1~4스텝 권장."},
+    {"key": "sdxl-turbo", "name": "SDXL Turbo", "repo": "FraserB-dev/sdxl-turbo-gguf",
+     "gb": 2.7, "lang": "영어 프롬프트", "desc": "SDXL 기반 고속 생성 모델. 512px, 1스텝부터 시작하기 좋습니다."},
+    {"key": "sdxl-lightning", "name": "SDXL Lightning", "repo": "OlegSkutte/SDXL-Lightning-GGUF",
+     "gb": 4.1, "lang": "영어 프롬프트", "desc": "4스텝 고속 생성 모델. 1024px 이미지에 적합하며 메모리가 더 필요합니다."},
 ]
 
 
