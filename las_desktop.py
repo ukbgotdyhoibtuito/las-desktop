@@ -328,6 +328,12 @@ QPushButton#PlusItem:hover{background:@hv9;}
 QPushButton#PlusItem QLabel{background:transparent;}
 QPushButton#PlusItem QLabel#PlusTitle{font-size:14px;font-weight:600;}
 QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
+QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
+QPushButton#More:hover{color:@text;}
+QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
+QFrame#Flat QComboBox{background:transparent;border:0;border-radius:10px;padding:6px 26px 6px 10px;font-size:14px;}
+QFrame#Flat QComboBox:hover{background:@tn;}
+QFrame#Flat QPushButton{min-height:30px;border-radius:10px;font-size:13px;}
 /* END WEB-AGENT */
 """
 
@@ -375,6 +381,7 @@ NAV_ICONS = {
     "file": '<path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',
     "screen": '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     "agent": '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+    "logo": '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
     "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     "update": '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
@@ -885,7 +892,8 @@ class MainWindow(QMainWindow):
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(4, 2, 4, 8)
         brand_row.setSpacing(7)
-        mark = QLabel("✳")
+        mark = QLabel()
+        mark.setPixmap(nav_icon("logo", "#4d6ff0").pixmap(18, 18))
         mark.setObjectName("LogoMark")
         brand_row.addWidget(mark)
         brand = QLabel("Local AI Studio")
@@ -937,6 +945,17 @@ class MainWindow(QMainWindow):
         self.history.setObjectName("History")
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
+        self.history.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.history.customContextMenuRequested.connect(self.chat_menu)
+        self.history.setMouseTracking(True)
+        self.history.itemEntered.connect(self.show_chat_more)
+        self.history.viewportEntered.connect(lambda: self.chat_more.hide())
+        self.chat_more = QPushButton("⋯", self.history.viewport())
+        self.chat_more.setObjectName("More")
+        self.chat_more.clicked.connect(
+            lambda checked=False: self.chat_menu(self.chat_more.geometry().center()))
+        self.chat_more.hide()
+        self.history.verticalScrollBar().valueChanged.connect(lambda value: self.chat_more.hide())
         wrap_layout.addWidget(self.history)
         side.addWidget(self.history_wrap, 1)
 
@@ -1018,7 +1037,7 @@ class MainWindow(QMainWindow):
         delete = QPushButton("채팅 삭제")
         delete.setObjectName("Quiet")
         delete.setCursor(Qt.CursorShape.PointingHandCursor)
-        delete.clicked.connect(self.delete_chat)
+        delete.clicked.connect(lambda checked=False: self.delete_chat())
         header.addWidget(delete)
         self.chat_header.hide()  # 웹 에이전트 화면처럼 대화 제목 행은 표시하지 않음
 
@@ -1030,7 +1049,8 @@ class MainWindow(QMainWindow):
         logo_row = QHBoxLayout()
         logo_row.setSpacing(8)
         logo_row.addStretch(1)
-        welcome_mark = QLabel("✳")
+        welcome_mark = QLabel()
+        welcome_mark.setPixmap(nav_icon("logo", "#4d6ff0").pixmap(18, 18))
         welcome_mark.setObjectName("LogoMark")
         logo_row.addWidget(welcome_mark)
         welcome_brand = QLabel("Local AI Studio")
@@ -1992,6 +2012,15 @@ class MainWindow(QMainWindow):
                 frame.setObjectName("Flat")
                 frame.layout().setContentsMargins(0, 8, 0, 8)
                 frame.layout().setSpacing(14)
+                box = frame.layout()
+                rows = [i for i in range(1, box.count()) if box.itemAt(i).layout() is not None]
+                for i in reversed(rows[1:]):
+                    line = QFrame()
+                    line.setObjectName("Line")
+                    box.insertWidget(i, line)
+            for combo in page_widget.findChildren(QComboBox):
+                combo.setMinimumWidth(0)
+                combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             index = self.settings_stack.addWidget(page_widget)
             button = QPushButton("  " + label)
             button.setObjectName("SettingsNav")
@@ -2879,6 +2908,7 @@ class MainWindow(QMainWindow):
         return label
 
     def refresh_chats(self) -> None:
+        self.chat_more.hide()
         self.history.clear()
         query = self.history_search.text().strip() if hasattr(self, "history_search") else ""
         if query:
@@ -2957,30 +2987,63 @@ class MainWindow(QMainWindow):
             self.bubble(message["role"], message["content"], names, message["created"])
         self.navigate("chat")
 
-    def delete_chat(self) -> None:
-        if not self.chat_id:
+    def show_chat_more(self, item: QListWidgetItem) -> None:
+        if item.data(Qt.ItemDataRole.UserRole) is None:
+            return
+        rect = self.history.visualItemRect(item)
+        self.chat_more.setGeometry(rect.right() - 32, rect.center().y() - 13, 28, 26)
+        self.chat_more.show()
+
+    def chat_menu(self, pos) -> None:
+        item = self.history.itemAt(pos)
+        chat_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if chat_id is None:
+            return
+        title = item.text()
+        menu = QMenu(self)
+        rename = menu.addAction("이름 바꾸기")
+        delete = menu.addAction("삭제")
+        chosen = menu.exec(self.history.viewport().mapToGlobal(pos))
+        if chosen == delete:
+            self.delete_chat(chat_id)
+        elif chosen == rename:
+            name, ok = QInputDialog.getText(self, "이름 바꾸기", "채팅 이름", text=title)
+            if ok and name.strip():
+                self.db.execute("UPDATE chats SET title=? WHERE id=?", (name.strip(), chat_id))
+                self.db.commit()
+                if chat_id == self.chat_id:
+                    self.chat_title.setText(name.strip())
+                self.refresh_chats()
+
+    def delete_chat(self, chat_id: int | None = None) -> None:
+        chat_id = chat_id or self.chat_id
+        if not chat_id:
             return
         answer = QMessageBox.question(
-            self, "대화 삭제", "현재 대화와 메시지를 삭제할까요?",
+            self, "대화 삭제", "이 대화와 메시지를 삭제할까요?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.detach_worker()
+        current = chat_id == self.chat_id
+        if current:
+            self.detach_worker()
         attachment_rows = self.db.execute(
             "SELECT ma.file_path FROM message_attachments ma JOIN messages m ON m.id=ma.message_id WHERE m.chat_id=?",
-            (self.chat_id,),
+            (chat_id,),
         ).fetchall()
-        self.db.execute("DELETE FROM chats WHERE id=?", (self.chat_id,))
+        self.db.execute("DELETE FROM chats WHERE id=?", (chat_id,))
         self.db.commit()
         for row in attachment_rows:
             try:
                 Path(row["file_path"]).unlink(missing_ok=True)
             except OSError:
                 pass
-        self.chat_id = None
-        self.show_welcome()
+        if current:
+            self.chat_id = None
+            self.chat_title.setText("새 채팅")
+            self.show_welcome()
         self.refresh_chats()
 
     def send_message(self) -> None:
