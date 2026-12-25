@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "las_desktop.py"
+      - "web_desktop.py"
+      - "web_backend.py"
+      - "webui/**"
       - "engine_runtime.py"
       - "agent_runtime.py"
       - "vision_runtime.py"
@@ -43,7 +46,7 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
+          python -m py_compile las_desktop.py web_desktop.py web_backend.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
 
       - name: Build portable desktop application
         run: |
