@@ -47,10 +47,15 @@ jobs:
       - name: Compile Python sources
         run: |
           python -m py_compile las_desktop.py web_desktop.py web_backend.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
+          node --check webui/app.js
 
       - name: Build portable desktop application
         run: |
           pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico --add-data "assets/fonts;assets/fonts" las_desktop.py
+
+      - name: Build web frontend preview
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio Web" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
 
       - name: Bundle llama.cpp and stable-diffusion.cpp runtimes
         shell: pwsh
@@ -62,16 +67,30 @@ jobs:
           New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
           Copy-Item README.md "dist/Local AI Studio/README.md"
           Set-Content -Path "dist/Local AI Studio/build.txt" -Value "${{ github.run_number }}"
+          New-Item -ItemType Directory -Force "dist/Local AI Studio Web/data" | Out-Null
+          Copy-Item -Recurse "dist/Local AI Studio/runtime" "dist/Local AI Studio Web/runtime"
+          Copy-Item README.md "dist/Local AI Studio Web/README.md"
 
       - name: Create portable ZIP
         shell: pwsh
         run: |
           Compress-Archive -Path "dist/Local AI Studio/*" -DestinationPath "Local-AI-Studio-Windows-x64.zip" -CompressionLevel Optimal
 
+      - name: Create web frontend preview ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/Local AI Studio Web/*" -DestinationPath "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" -CompressionLevel Optimal
+
       - uses: actions/upload-artifact@v4
         with:
           name: Local-AI-Studio-Windows-x64
           path: Local-AI-Studio-Windows-x64.zip
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-AI-Studio-WebUI-Preview-Windows-x64
+          path: Local-AI-Studio-WebUI-Preview-Windows-x64.zip
           retention-days: 14
 
       - name: Publish release for in-app update
