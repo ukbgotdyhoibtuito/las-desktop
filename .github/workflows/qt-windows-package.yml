@@ -44,18 +44,6 @@ jobs:
         run: python -m py_compile las_desktop.py engine_runtime.py agent_runtime.py vision_runtime.py imagegen_runtime.py updater.py
       - name: Build portable Qt application
         run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico --add-data "assets/fonts;assets/fonts" las_desktop.py
-      - name: Calculate Qt build number
-        id: qt-version
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate | ConvertFrom-Json
-          $numbers = @($releases | ForEach-Object {
-            if ($_.tag_name -match '^qt-build-(\d+)$') { [int]$Matches[1] }
-          })
-          $buildNumber = if ($numbers.Count) { ($numbers | Measure-Object -Maximum).Maximum + 1 } else { 15 }
-          "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
       - name: Bundle runtimes
         shell: pwsh
         env:
@@ -65,7 +53,7 @@ jobs:
           ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Local AI Studio/runtime/sd"
           New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
           Copy-Item README.md "dist/Local AI Studio/README.md"
-          Set-Content -Path "dist/Local AI Studio/build.txt" -Value "${{ steps.qt-version.outputs.build_number }}"
+          Set-Content -Path "dist/Local AI Studio/build.txt" -Value "${{ github.run_number }}"
       - name: Create portable ZIP
         shell: pwsh
         run: Compress-Archive -Path "dist/Local AI Studio/*" -DestinationPath "Local-AI-Studio-Windows-x64.zip" -CompressionLevel Optimal
@@ -78,4 +66,4 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "qt-build-${{ steps.qt-version.outputs.build_number }}" "Local-AI-Studio-Windows-x64.zip" --target "${{ github.sha }}" --title "Qt Build ${{ steps.qt-version.outputs.build_number }}" --notes "${{ github.sha }}" --latest=false
+        run: gh release create "qt-build-${{ github.run_number }}" "Local-AI-Studio-Windows-x64.zip" --target "${{ github.sha }}" --title "Qt Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest=false
