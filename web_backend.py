@@ -19,6 +19,7 @@ from pathlib import Path
 
 import engine_core as engine
 import web_imagegen as imagegen
+from web_agent import AgentRunner
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable(["table", "strikethrough"])
 
@@ -205,6 +206,9 @@ class DesktopAPI:
         if not job:
             return False
         job["cancel"].set()
+        pending = job.get("approval")
+        if pending is not None:
+            pending.decide(False)
         response = job.get("response")
         if response is not None:
             try:
@@ -289,6 +293,40 @@ class DesktopAPI:
                 self._finish(job, error=str(exc))
         threading.Thread(target=work, daemon=True, name="chat-stream").start()
         return {"job_id": job["id"]}
+
+    def start_agent(self, messages):
+        if not self.engine.is_running():
+            return {"error": "먼저 모델 관리에서 대화 모델을 실행하세요."}
+        if not isinstance(messages, list) or not messages:
+            return {"error": "에이전트 요청이 비어 있습니다."}
+        job = self._new_job("agent")
+        def activity(message):
+            self._emit(job, "activity", text=str(message))
+        def tool_event(event):
+            self._emit(job, "tool", data=event)
+        def approval_requested(approval):
+            job["approval"] = approval
+            self._emit(job, "approval", summary=approval.summary, info=approval.info)
+        def completed(message):
+            self._finish(job, {"text": str(message)})
+        def failed(message):
+            self._finish(job, error=str(message))
+        runner = AgentRunner(messages, activity, tool_event, approval_requested, completed, failed)
+        job["runner"] = runner
+        threading.Thread(target=runner.run, daemon=True, name="agent-runner").start()
+        return {"job_id": job["id"]}
+
+    def decide_approval(self, job_id, approved):
+        with self._lock:
+            job = self._jobs.get(str(job_id))
+        if not job:
+            return {"error": "승인 요청을 찾을 수 없습니다."}
+        pending = job.get("approval")
+        if pending is None:
+            return {"error": "대기 중인 승인 요청이 없습니다."}
+        pending.decide(bool(approved))
+        job["approval"] = None
+        return {"ok": True}
 
     def search_models(self, query):
         query = str(query or "").strip()
