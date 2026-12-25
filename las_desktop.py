@@ -3,20 +3,19 @@ from __future__ import annotations
 import html
 import os
 import re
-import random
 import shutil
 import sqlite3
 import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QPropertyAnimation, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap,
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -268,6 +267,18 @@ QPushButton#Nav:checked{background:@tn;color:@text;}
 QListWidget#History{background:transparent;border:0;outline:0;font-size:14px;}
 QListWidget#History::item{border-radius:12px;padding:9px 12px;color:@text;}
 QListWidget#History::item:hover,QListWidget#History::item:selected{background:@tn;}
+QFrame#Composer{background:@sf;border:0;border-radius:28px;}
+QFrame#Composer QPlainTextEdit{background:transparent;border:0;font-size:15px;}
+QFrame#Composer QPushButton#Attach{background:@tn;border:0;border-radius:18px;min-width:38px;max-width:38px;min-height:38px;max-height:38px;padding:0;font-size:22px;font-weight:400;}
+QFrame#Composer QPushButton#Attach:hover{background:@tn2;}
+QFrame#Composer QPushButton#Send{border-radius:18px;min-width:38px;max-width:38px;min-height:38px;max-height:38px;padding:0;font-size:18px;}
+QPushButton#Example{background:@sf;border:0;border-radius:18px;min-height:37px;padding:0 16px;font-size:14px;font-weight:400;color:@text;}
+QPushButton#Example:hover{background:@hv9;}
+QLabel#Title{font-size:26px;font-weight:650;}
+QComboBox#ModelSelector{font-size:15px;font-weight:600;}
+QMenu{background:@surface;border:1px solid @border;border-radius:14px;padding:6px;}
+QMenu::item{padding:9px 24px;border-radius:10px;}
+QMenu::item:selected{background:@tn;}
 /* END WEB-AGENT */
 """
 
@@ -398,14 +409,11 @@ def make_app_icon(theme: str) -> QIcon:
     return make_brand_icon()
 
 
-WELCOME_PHRASES = (
-    "무엇을 도와드릴까요?",
-    "오늘은 어떤 작업을 해볼까요?",
-    "궁금한 것을 편하게 물어보세요.",
-    "코드든 문서든, 같이 살펴볼까요?",
-    "이 컴퓨터 안에서 조용히 처리해 드릴게요.",
-    "무엇부터 시작할까요?",
-    "해결할 일이 있나요?",
+# 웹 app.js 의 예시 칩(EXS). 기기 확인 도구는 데스크톱에 없어 뺐다.
+EXAMPLE_PROMPTS = (
+    ("🎨 이미지 그리기", "귀여운 아기 여우가 숲에 있는 그림을 그려줘"),
+    ("🌐 웹페이지 만들기", "간단한 계산기 웹페이지를 만들어줘"),
+    ("✍️ 글 다듬기", "내가 쓴 글을 자연스럽게 다듬어줘:\n"),
 )
 
 
@@ -719,7 +727,7 @@ class MainWindow(QMainWindow):
         top_row.setContentsMargins(2, 2, 2, 6)
         top_row.setSpacing(8)
         self.model_box = QComboBox()
-        self.model_box.setMinimumWidth(190)
+        self.model_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.model_box.setMaximumWidth(300)
         self.model_box.setObjectName("ModelSelector")
         self.model_box.setToolTip("대화 모델 바꾸기")
@@ -773,6 +781,18 @@ class MainWindow(QMainWindow):
         self.welcome_hint.setTextFormat(Qt.TextFormat.RichText)
         self.welcome_hint.linkActivated.connect(lambda _link: self.navigate("models"))
         welcome.addWidget(self.welcome_hint)
+        welcome.addSpacing(8)
+        examples = QHBoxLayout()
+        examples.setSpacing(8)
+        examples.addStretch(1)
+        for label, prompt in EXAMPLE_PROMPTS:
+            chip = QPushButton(label)
+            chip.setObjectName("Example")
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda checked=False, text=prompt: self.use_example(text))
+            examples.addWidget(chip)
+        examples.addStretch(1)
+        welcome.addLayout(examples)
         layout.addWidget(self.welcome_box)
 
         self.scroll = QScrollArea()
@@ -790,7 +810,7 @@ class MainWindow(QMainWindow):
         composer = QFrame()
         composer.setObjectName("Composer")
         composer_layout = QVBoxLayout(composer)
-        composer_layout.setContentsMargins(10, 8, 8, 8)
+        composer_layout.setContentsMargins(10, 9, 10, 9)
         composer_layout.setSpacing(4)
 
         input_row = QHBoxLayout()
@@ -799,14 +819,15 @@ class MainWindow(QMainWindow):
         self.attach_button.setObjectName("Attach")
         self.attach_button.setToolTip("이미지·텍스트·코드 파일 첨부")
         self.attach_button.setFixedSize(38, 38)
-        self.attach_button.clicked.connect(self.attach_image)
-        input_row.addWidget(self.attach_button)
+        self.attach_button.clicked.connect(self.show_attach_menu)
+        input_row.addWidget(self.attach_button, 0, Qt.AlignmentFlag.AlignBottom)
 
         self.input = QPlainTextEdit()
         self.input.setPlaceholderText("메시지를 입력하세요")
         self.input.setMinimumHeight(38)
         self.input.setMaximumHeight(150)
         self.input.setFixedHeight(40)
+        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.input.installEventFilter(self)
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_chat_shortcut)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_input_shortcut)
@@ -819,18 +840,11 @@ class MainWindow(QMainWindow):
         self.send.setFixedSize(38, 38)
         self.send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send.clicked.connect(self.send_message)
-        input_row.addWidget(self.send)
+        input_row.addWidget(self.send, 0, Qt.AlignmentFlag.AlignBottom)
         composer_layout.addLayout(input_row)
 
         tools = QHBoxLayout()
         tools.setSpacing(6)
-        self.capture_button = QPushButton("화면 캡처")
-        self.capture_button.setObjectName("Quiet")
-        self.capture_button.setFixedHeight(30)
-        self.capture_button.setToolTip("화면에서 영역을 선택해 이미지로 첨부")
-        self.capture_button.clicked.connect(self.capture_screen)
-        tools.addWidget(self.capture_button)
-
         self.attachment_info = QLabel("")
         self.attachment_info.setObjectName("Muted")
         self.attachment_info.hide()
@@ -849,11 +863,13 @@ class MainWindow(QMainWindow):
         self.agent_mode.setFixedHeight(30)
         self.agent_mode.setCursor(Qt.CursorShape.PointingHandCursor)
         self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
+        self.agent_mode.hide()  # ＋ 메뉴에서 켜고, 켜졌을 때만 칩으로 보인다
+        self.agent_mode.toggled.connect(self.agent_mode.setVisible)
         tools.addWidget(self.agent_mode)
         composer_layout.addLayout(tools)
         layout.addWidget(composer)
 
-        self.disclaimer = QLabel("Local AI Studio의 AI도 실수할 수 있어요. 중요한 내용은 꼭 확인해 주세요.")
+        self.disclaimer = QLabel("AI는 실수할 수 있어요.")
         self.disclaimer.setObjectName("Muted")
         self.disclaimer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.disclaimer)
@@ -874,7 +890,11 @@ class MainWindow(QMainWindow):
 
     def fit_input_height(self) -> None:
         document_height = int(self.input.document().size().height())
-        self.input.setFixedHeight(max(40, min(168, document_height + 14)))
+        # QPlainTextEdit 의 문서 높이는 px 가 아니라 줄 수다
+        height = max(40, min(168, document_height * self.input.fontMetrics().lineSpacing() + 18))
+        self.input.setFixedHeight(height)
+        self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height == 168
+                                              else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def scroll_to_bottom(self) -> None:
         bar = self.scroll.verticalScrollBar()
@@ -2208,6 +2228,23 @@ class MainWindow(QMainWindow):
             self.status.setText("○ 엔진 시작 실패")
             QMessageBox.warning(self, "실행 엔진", message)
 
+    def show_attach_menu(self) -> None:
+        menu = QMenu(self)
+        menu.addAction("파일 첨부", self.attach_image)
+        menu.addAction("화면 캡처", self.capture_screen)
+        agent = menu.addAction("에이전트 모드")
+        agent.setCheckable(True)
+        agent.setChecked(self.agent_mode.isChecked())
+        agent.toggled.connect(self.agent_mode.setChecked)
+        menu.exec(self.attach_button.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6)))
+
+    def use_example(self, text: str) -> None:
+        # 그림·파일을 만드는 예시는 도구가 필요해 에이전트 모드를 켠다
+        self.agent_mode.setChecked("다듬어" not in text)
+        self.input.setPlainText(text)
+        self.input.moveCursor(QTextCursor.MoveOperation.End)
+        self.input.setFocus()
+
     def attach_image(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "파일 첨부", "", "모든 파일 (*)")
         for path in paths:
@@ -2321,7 +2358,7 @@ class MainWindow(QMainWindow):
 
     def show_welcome(self) -> None:
         self.clear_messages()
-        self.welcome_title.setText(random.choice(WELCOME_PHRASES))
+        self.welcome_title.setText("무엇을 도와드릴까요?")
         self.update_welcome_hint()
 
     def update_welcome_hint(self) -> None:
