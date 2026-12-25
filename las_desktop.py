@@ -480,6 +480,7 @@ class MainWindow(QMainWindow):
         self.catalog_worker = None
         self.engine_worker = None
         self.pending_attachments = []
+        self.retired_workers = []
         self.capture_overlay = None
         self.setWindowTitle("Local AI Studio")
         self.resize(1080, 740)
@@ -2398,7 +2399,7 @@ class MainWindow(QMainWindow):
             self.stop_chat()
 
     def new_chat(self) -> None:
-        self.stop_chat()
+        self.detach_worker()
         now = time.time()
         cursor = self.db.execute(
             "INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",
@@ -2412,7 +2413,9 @@ class MainWindow(QMainWindow):
         self.navigate("chat")
 
     def open_chat(self, item: QListWidgetItem) -> None:
-        self.stop_chat()
+        if item.data(Qt.ItemDataRole.UserRole) is None:
+            return
+        self.detach_worker()
         self.chat_id = item.data(Qt.ItemDataRole.UserRole)
         chat = self.db.execute("SELECT * FROM chats WHERE id=?", (self.chat_id,)).fetchone()
         if not chat:
@@ -2445,6 +2448,7 @@ class MainWindow(QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        self.detach_worker()
         attachment_rows = self.db.execute(
             "SELECT ma.file_path FROM message_attachments ma JOIN messages m ON m.id=ma.message_id WHERE m.chat_id=?",
             (self.chat_id,),
@@ -2684,6 +2688,29 @@ class MainWindow(QMainWindow):
         self.send.setText("↑")
         self.worker = None
 
+    def detach_worker(self) -> None:
+        """채팅을 바꾸거나 지울 때: 생성 중인 작업을 화면에서 떼고, 받은 부분은 원래 채팅에 저장한다."""
+        worker = self.worker
+        if worker is None:
+            return
+        self.worker = None
+        signals = ["completed", "failed"]
+        signals += ["activity", "tool_event", "approval_requested"] if isinstance(worker, AgentWorker) else ["token"]
+        for name in signals:
+            getattr(worker, name).disconnect()
+        worker.stop()
+        if self.answer and self.chat_id and isinstance(worker, ChatWorker):
+            self.db.execute(
+                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
+                (self.chat_id, "assistant", self.answer, time.time()),
+            )
+            self.db.commit()
+        self.answer = ""
+        self.tool_cards = None
+        self.send.setText("↑")
+        # 스레드가 끝나기 전에 객체가 사라지면 앱이 죽으므로 참조를 잡아 둔다
+        self.retired_workers = [w for w in self.retired_workers if w.isRunning()] + [worker]
+
     def stop_chat(self) -> None:
         if self.worker and self.worker.isRunning():
             self.worker.stop()
@@ -2720,7 +2747,7 @@ class MainWindow(QMainWindow):
             self.worker, self.download_worker, self.catalog_worker,
             self.search_worker, self.engine_worker, self.bench_worker,
             self.hardware_worker, getattr(self, "img_worker", None),
-            getattr(self, "img_dl", None), getattr(self, "agent_worker", None),
+            getattr(self, "img_dl", None), getattr(self, "img_catalog_worker", None), *self.retired_workers,
         )
         still_running = [worker for worker in background if worker is not None and worker.isRunning()]
         if still_running:
@@ -2767,7 +2794,7 @@ class MainWindow(QMainWindow):
             getattr(self, "img_dl", None), getattr(self, "agent_worker", None),
         )
         active = []
-        for worker in workers:
+        for worker in (*workers, *self.retired_workers, getattr(self, "img_catalog_worker", None)):
             if worker is not None and worker.isRunning():
                 worker.wait(1200)
                 if worker.isRunning():
