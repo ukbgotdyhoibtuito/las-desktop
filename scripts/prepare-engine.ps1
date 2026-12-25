@@ -49,7 +49,7 @@ function Save-GitHubLicense {
     }
 
     $apiUri = "https://api.github.com/repos/$Repository/contents/LICENSE?ref=master"
-    $response = Invoke-RestMethod -Uri $apiUri -Headers $headers -TimeoutSec 60
+    $response = Invoke-RestMethod -Uri $apiUri -Headers $apiHeaders -TimeoutSec 60
     if (-not $response.content) {
         throw "GitHub Contents API에서 라이선스 내용을 받지 못했습니다: $Repository"
     }
@@ -69,7 +69,11 @@ $headers = @{
     "User-Agent" = "Local-AI-Studio-Desktop-Builder"
     "Accept" = "application/vnd.github+json"
 }
-$releases = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20" -Headers $headers -TimeoutSec 60
+
+# 로그인 없는 API 호출은 공용 IP 한도에 걸리므로 빌드 토큰을 쓴다
+$apiHeaders = $headers.Clone()
+if ($env:GITHUB_TOKEN) { $apiHeaders["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+$releases = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20" -Headers $apiHeaders -TimeoutSec 60
 $selected = $null
 $cpuAsset = $null
 $vulkanAsset = $null

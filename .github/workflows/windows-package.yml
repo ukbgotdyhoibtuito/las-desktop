@@ -12,6 +12,8 @@ on:
       - "imagegen_runtime.py"
       - "updater.py"
       - "app_icon.py"
+      - "ui_zoom.py"
+      - "scripts/prepare-engine.ps1"
       - "assets/**"
       - "scripts/prepare-sd.ps1"
       - "requirements.txt"
@@ -49,6 +51,8 @@ jobs:
 
       - name: Bundle llama.cpp and stable-diffusion.cpp runtimes
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           ./scripts/prepare-engine.ps1 -DestinationRoot "dist/Local AI Studio/runtime/llama"
           ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Local AI Studio/runtime/sd"

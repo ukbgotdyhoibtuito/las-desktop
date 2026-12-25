@@ -14,7 +14,11 @@ $headers = @{
     "User-Agent" = "Local-AI-Studio-Desktop-Builder"
     "Accept" = "application/vnd.github+json"
 }
-$releases = Invoke-RestMethod -Uri "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases?per_page=20" -Headers $headers
+
+# 로그인 없는 API 호출은 공용 IP 한도에 걸리므로 빌드 토큰을 쓴다
+$apiHeaders = $headers.Clone()
+if ($env:GITHUB_TOKEN) { $apiHeaders["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+$releases = Invoke-RestMethod -Uri "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases?per_page=20" -Headers $apiHeaders
 $selected = $null
 $cpuAsset = $null
 $vulkanAsset = $null
