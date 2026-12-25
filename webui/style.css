@@ -628,3 +628,7 @@ button.ci.on{background:color-mix(in srgb,var(--tx) 8%,transparent)}
 #toast.show{opacity:1}
 .engine-state{font-size:12px;color:var(--sub);padding:6px 12px}
 #updateText{font-size:12.5px;color:var(--sub)}
+/* 창 전체를 채운다 (웹 문서용 #app 폭 880px 제한·여백 해제) */
+html,body{height:100%;overflow:hidden}
+#app{max-width:none;width:100%;height:100vh;min-height:0;margin:0;padding:0}
+#app>.ag{position:fixed;inset:0;width:100%;height:100%;max-width:none;margin:0}
