@@ -2237,14 +2237,6 @@ class MainWindow(QMainWindow):
         self.attachment_info.setVisible(bool(names))
         self.clear_attachments_button.setVisible(bool(names))
 
-    def projector_changed(self) -> None:
-        selected = self.projector_box.currentData() or ""
-        if self.engine.is_running() and getattr(self.engine, "projector_path", None):
-            current = self.engine.projector_path.name
-            if current != selected:
-                self.engine.stop()
-                self.status.setText("○ 비전 인코더 변경 · 다시 실행 필요")
-
     def delete_projector(self) -> None:
         name = self.projector_box.currentData() or ""
         if not name:
@@ -2479,19 +2471,21 @@ class MainWindow(QMainWindow):
         if any(path.suffix.lower() in ATTACH_IMAGE_SUFFIXES for path in self.pending_attachments):
             selected_projector = self.projector_box.currentData() or ""
             active_projector = self.engine.projector_path.name if self.engine.projector_path else ""
-            if not selected_projector or not self.engine.is_running() or selected_projector != active_projector:
+            if not selected_projector:
                 QMessageBox.warning(
                     self, "비전 모델이 필요합니다",
-                    "비전 모델과 해당 mmproj 인코더를 선택한 뒤 [선택 모델 실행]을 눌러 다시 실행하세요.",
+                    "'모델 관리'에서 비전 모델에 맞는 mmproj 인코더를 선택한 뒤 다시 보내 주세요.",
                 )
                 return
+            if self.engine.is_running() and selected_projector != active_projector:
+                self.engine.stop()  # 아래 자동 실행이 인코더를 포함해 다시 켠다
         if not self.engine.is_running():
             if self.model:
                 # 모델이 골라져 있으면 알아서 켜고, 켜지면 입력한 내용을 그대로 보낸다
                 if not (self.engine_worker and self.engine_worker.isRunning()):
-                    self.send_after_start = True
-                    self.status.setText("○ 모델을 불러오는 중… 끝나면 바로 보냅니다")
                     self.connect_engine()
+                self.send_after_start = True
+                self.status.setText("○ 모델을 불러오는 중… 끝나면 바로 보냅니다")
             else:
                 self.status.setText("○ 모델이 없습니다")
                 self.navigate("models")
@@ -2527,6 +2521,9 @@ class MainWindow(QMainWindow):
         self.answer = ""
         self.answer_label = self.bubble("assistant", "에이전트 작업 준비 중…" if self.agent_mode.isChecked() else "생성 중…")
         messages = self.load_chat_messages(self.chat_id)
+        if not self.engine.projector_path:
+            # 비전 인코더 없이 실행 중이면 이전 이미지를 빼야 엔진이 거절하지 않는다
+            messages = [{**message, "images": []} for message in messages]
         self.send.setText("■")
         if self.agent_mode.isChecked():
             self.tool_cards = {}
