@@ -556,9 +556,16 @@ class ChatWorker(QThread):
         super().__init__()
         self.messages = messages
         self.cancel_event = threading.Event()
+        self._sock = None
 
     def stop(self) -> None:
         self.cancel_event.set()
+        sock = self._sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)  # 대기 중인 readline 을 즉시 깨운다
+            except OSError:
+                pass
 
     def run(self) -> None:
         payload = {
@@ -580,14 +587,9 @@ class ChatWorker(QThread):
         response = None
         try:
             response = LOCAL_OPENER.open(request, timeout=3600)
-            sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
-            if sock:
-                sock.settimeout(0.5)
+            self._sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
             while not self.cancel_event.is_set():
-                try:
-                    line = response.readline()
-                except (TimeoutError, socket.timeout):
-                    continue
+                line = response.readline()
                 if not line:
                     break
                 line = line.decode("utf-8", "replace").strip()
@@ -620,8 +622,11 @@ class ChatWorker(QThread):
                 "tokens_per_second": round(completion_tokens / elapsed_after_first, 2) if completion_tokens and first_token else None,
             })
         except Exception as exc:
-            if not self.cancel_event.is_set():
+            if self.cancel_event.is_set():
+                self.completed.emit({"cancelled": True})
+            else:
                 self.failed.emit(str(exc))
         finally:
+            self._sock = None
             if response is not None:
                 response.close()
