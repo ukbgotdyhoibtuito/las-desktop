@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import mimetypes
 import ctypes
 import os
 import platform
@@ -94,7 +95,10 @@ def image_data_url(path: str | Path) -> str:
     image_path = Path(path).resolve()
     if image_path.parent != (DATA / "attachments").resolve() or not image_path.is_file():
         raise RuntimeError("앱 내부에 저장된 이미지 첨부만 사용할 수 있습니다.")
-    return "data:image/png;base64," + base64.b64encode(image_path.read_bytes()).decode("ascii")
+    mime = mimetypes.guess_type(image_path.name)[0] or "image/png"
+    if mime not in ("image/png", "image/jpeg", "image/webp"):
+        raise RuntimeError("지원하지 않는 이미지 형식입니다.")
+    return "data:" + mime + ";base64," + base64.b64encode(image_path.read_bytes()).decode("ascii")
 
 
 def build_api_messages(messages: list[dict]) -> list[dict]:
