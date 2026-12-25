@@ -318,6 +318,8 @@ QFrame#ModelCard QLabel#CardTitle{font-size:15px;font-weight:700;}
 QFrame#ModelCard QLabel#Muted{font-size:12px;}
 QFrame#ModelCard QLabel#Desc{font-size:13px;}
 QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-height:18px;max-height:18px;padding:0 8px;font-size:11px;}
+QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
+QPushButton#Copy:hover{background:@tn;}
 /* END WEB-AGENT */
 """
 
@@ -360,6 +362,7 @@ NAV_ICONS = {
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
     "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
     "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     "update": '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 }
@@ -394,8 +397,9 @@ def make_arrow_icon(theme: str) -> str:
 
 class RichMessageLabel(QLabel):
     """Web-style Markdown renderer with copy/save controls and a safe static preview."""
-    def __init__(self, text: str = "", parent=None):
+    def __init__(self, text: str = "", parent=None, on_accent: bool = False):
         super().__init__(parent)
+        self.on_accent = on_accent
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -425,12 +429,12 @@ class RichMessageLabel(QLabel):
                 '<table width="100%" cellspacing="0" cellpadding="0" border="0" '
                 'bgcolor="@surface2" style="background:@surface2;margin:10px 0;">'
                 '<tr><td width="100%" style="padding:8px 12px 4px 12px;">'
-                f'<span style="color:@muted;font-size:small;">{html.escape(language or "코드")}</span>'
-                '<span style="float:right;">'
+                f'<span style="color:@muted;font-size:small;">{html.escape(language or "코드")}</span></td>'
+                '<td align="right" style="padding:8px 12px 4px 12px;">'
                 f'<a href="save:{index}" style="color:@accent;text-decoration:none;">저장</a>&nbsp;&nbsp;'
                 f'{preview_link}&nbsp;&nbsp;'
                 f'<a href="copy:{index}" style="color:@accent;text-decoration:none;">복사</a>'
-                '</span></td></tr><tr><td style="padding:5px 14px 12px 14px;">'
+                '</td></tr><tr><td colspan="2" style="padding:5px 14px 12px 14px;">'
                 f'<pre style="white-space:pre;font-family:Consolas,monospace;font-size:9pt;margin:0;">'
                 f'{html.escape(code)}</pre></td></tr></table>'
             )
@@ -440,28 +444,28 @@ class RichMessageLabel(QLabel):
         colors = PALETTES.get("dark", PALETTES["dark"])
         # Inherit the active Qt theme rather than hard-coding dark-mode colors.
         palette = self.palette()
-        text_color = palette.color(QPalette.ColorRole.Text).name()
+        text_color = "#ffffff" if self.on_accent else palette.color(QPalette.ColorRole.Text).name()
         base_color = palette.color(QPalette.ColorRole.Base).name()
         mid_color = palette.color(QPalette.ColorRole.Mid).name()
         accent_color = palette.color(QPalette.ColorRole.Highlight).name()
         rendered = (rendered.replace("@accent", accent_color)
                     .replace("@border", mid_color)
-                    .replace("@surface2", base_color)
+                    .replace("@surface2", PALETTES["dark" if QColor(palette.color(QPalette.ColorRole.Text)).lightness() > 128 else "light"]["surface"])
                     .replace("@muted", palette.color(QPalette.ColorRole.PlaceholderText).name()))
         stylesheet = f"""
-        body {{ color:{text_color}; font-family:'Segoe UI','Malgun Gothic',sans-serif; font-size:10pt; }}
-        p {{ margin:0 0 10px 0; line-height:1.65; }}
+        body {{ color:{text_color}; font-family:'Pretendard','Malgun Gothic',sans-serif; font-size:15px; }}
+        p {{ margin:0 0 10px 0; line-height:145%; }}
         h1,h2,h3,h4,h5,h6 {{ margin:15px 0 7px 0; font-weight:650; }}
         h1 {{ font-size:1.4em; }} h2 {{ font-size:1.22em; border-bottom:1px solid {mid_color}; padding-bottom:4px; }}
         h3 {{ font-size:1.08em; }}
         ul,ol {{ margin:0 0 10px 0; padding-left:24px; }}
-        li {{ margin:3px 0; }}
+        li {{ margin:4px 0; line-height:145%; }}
         blockquote {{ margin:0 0 10px 0; padding:7px 13px; border-left:3px solid {accent_color}; background:{base_color}; }}
         hr {{ border:0; border-top:1px solid {mid_color}; }}
         a {{ color:{accent_color}; text-decoration:none; }}
-        code {{ background:{base_color}; border:1px solid {mid_color}; border-radius:5px; padding:1px 5px; }}
+        code {{ background:{base_color}; font-family:Consolas,monospace; font-size:14px; }}
         table {{ border-collapse:collapse; }}
-        th,td {{ padding:7px 10px; border:1px solid {mid_color}; }}
+        th,td {{ padding:7px 10px; border-color:{mid_color}; }}
         th {{ background:{base_color}; font-weight:600; }}
         """
         super().setText(f'<style>{stylesheet}</style><div>{rendered}</div>')
@@ -2729,31 +2733,36 @@ class MainWindow(QMainWindow):
         frame.setObjectName("BubbleUser" if is_user else "BubbleAssistant")
         frame_layout = QVBoxLayout(frame)
         frame_layout.setSpacing(6)
-        label = RichMessageLabel(text)
+        label = RichMessageLabel(text, on_accent=is_user)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         frame_layout.addWidget(label)
         for name in attachments or []:
             attachment_label = QLabel(f"📎 {name}")
             attachment_label.setObjectName("Muted")
             frame_layout.addWidget(attachment_label)
-        if not is_user:
+        if not is_user:  # 웹처럼 답변 아래 왼쪽에 작은 아이콘
             actions = QHBoxLayout()
-            actions.addStretch(1)
-            copy_button = QPushButton("복사")
-            copy_button.setObjectName("Quiet")
-            copy_button.setToolTip("답변 전체를 클립보드에 복사")
+            copy_button = QPushButton()
+            copy_button.setObjectName("Copy")
+            copy_button.setIcon(nav_icon("copy", "#8b8f98"))
+            copy_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            copy_button.setToolTip("답변 복사")
             copy_button.clicked.connect(lambda checked=False, target=label: QApplication.clipboard().setText(target.raw_text))
             actions.addWidget(copy_button)
+            actions.addStretch(1)
             frame_layout.addLayout(actions)
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
         if is_user:
-            frame_layout.setContentsMargins(16, 11, 16, 11)
-            metrics = QFontMetrics(label.font())
+            frame_layout.setContentsMargins(16, 10, 16, 10)
+            font = QFont("Pretendard")
+            font.setPixelSize(15)
+            metrics = QFontMetrics(font)
             longest = max((metrics.horizontalAdvance(line) for line in text.split("\n")), default=0)
-            frame.setMaximumWidth(min(620, longest + 72))
-            frame.setMinimumWidth(min(frame.maximumWidth(), 420))
+            if attachments:
+                longest = max(longest, *(metrics.horizontalAdvance(f"📎 {name}") for name in attachments))
+            frame.setFixedWidth(min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
             row_layout.addStretch(1)
             row_layout.addWidget(frame)
         else:
