@@ -22,6 +22,7 @@ Local AI Studio 데스크톱의 **화면만 HTML/CSS/JavaScript로 전환**한�
 | `engine_core.py` | 웹 UI에서 재사용하는 Qt 비의존 로컬 추론 코어 |
 | `web_imagegen.py` | 웹 UI용 이미지 생성 기능 |
 | `web_agent.py` | Qt 시그널 없이 동작하는 에이전트 런타임 |
+| `web_updater.py` | 웹 UI 버전의 앱 내 업데이트 (최신 Release 확인·다운로드·교체, `data/` 유지) |
 | `webui/index.html` | 화면 구조 |
 | `webui/style.css` | 화면 스타일 |
 | `webui/app.js` | 프론트엔드 동작 |
@@ -39,10 +40,10 @@ Local AI Studio 데스크톱의 **화면만 HTML/CSS/JavaScript로 전환**한�
 - 승인 기반 에이전트 UI와 Python 런타임
 - 사용자가 직접 선택하는 화면 공유 및 영역 캡처
 - 기본 설정과 테마
+- 앱 내 업데이트 UI (설정 → 업데이트 확인, `web_updater.py`로 최신 Release를 받아 `data/`를 빼고 교체 후 재실행)
 
 ## 아직 미완료인 항목
 
-- 앱 업데이트 UI
 - 앱 데이터 전체 초기화
 - 고급 설정 및 속도 측정
 - 라이브러리의 전체 상호작용과 세부 동작
