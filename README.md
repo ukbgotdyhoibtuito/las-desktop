@@ -87,3 +87,17 @@ setup.bat은 공식 llama.cpp GitHub 릴리스에서 CPU 및 Vulkan Windows x64 
 현재 모델 관리 기능은 공개 접근 가능한 Hugging Face 저장소의 단일 GGUF 파일을 대상으로 합니다. 접근 승인/비공개 저장소와 여러 조각으로 나뉜 GGUF 모델은 아직 지원하지 않습니다. 비전용 mmproj 파일은 모델과 함께 받아 비전 인코더로 지정할 수 있습니다.
 
 추론 성능이 모든 브라우저 환경보다 항상 빠르다고 보장할 수는 없습니다. 동일 모델·양자화·컨텍스트·장치 조건에서 측정해야 하며, Vulkan GPU 가속 가능 여부에 따라 성능 차이가 크게 달라집니다.
+
+
+## HTML 웹 UI 미리보기 (실험용)
+
+Qt 화면을 HTML/CSS/JavaScript로 교체하는 작업이 진행 중입니다. 기존 정식 실행 파일과 배포 ZIP은 아직 PySide6 UI를 사용하며, 아래 웹 UI는 별도 미리보기입니다.
+
+1. Windows x64와 Python 3.11 이상을 준비합니다.
+2. Microsoft Edge WebView2 Runtime이 설치되어 있는지 확인합니다.
+3. `setup-web.bat`을 실행해 웹 UI 전용 가상환경과 로컬 엔진 런타임을 준비합니다.
+4. `run-web.bat`을 실행합니다.
+
+웹 UI 전용 Python 의존성은 `requirements-web.txt`에 분리되어 있으며, 프론트엔드는 `webui/`, Python 브리지는 `web_backend.py`, 순수 Python 추론 코어는 `engine_core.py`에 있습니다. 이 경로는 PySide6를 UI나 백엔드 의존성으로 사용하지 않습니다. 화면은 시스템 WebView2 Runtime으로 렌더링하며 Electron이나 QtWebEngine을 앱에 번들하지 않습니다.
+
+현재 미리보기에는 채팅 스트리밍, 기존 SQLite 대화 기록, Markdown 기본 렌더링, 모델 검색·다운로드·실행·삭제, 이미지 생성·결과 라이브러리, 승인 기반 에이전트, 사용자가 직접 선택하는 화면 영역 캡처가 들어 있습니다. 앱 업데이트, 데이터 초기화, 고급 설정, 일부 라이브러리 기능은 아직 이전되지 않았습니다. 이 미리보기는 기능 동등성 및 Windows 실기 검증이 끝날 때까지 정식 실행 파일을 대체하지 않습니다.
