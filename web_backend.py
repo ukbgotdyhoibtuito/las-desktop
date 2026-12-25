@@ -17,8 +17,8 @@ import uuid
 from markdown_it import MarkdownIt
 from pathlib import Path
 
-import engine_runtime as engine
-import imagegen_runtime as imagegen
+import engine_core as engine
+import web_imagegen as imagegen
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable(["table", "strikethrough"])
 

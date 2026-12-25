@@ -46,7 +46,8 @@ jobs:
 
       - name: Compile Python sources
         run: |
-          python -m py_compile las_desktop.py web_desktop.py web_backend.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
+          python -m py_compile las_desktop.py web_desktop.py web_backend.py engine_core.py web_imagegen.py engine_runtime.py vision_runtime.py agent_runtime.py imagegen_runtime.py updater.py
+          node --check webui/app.js
           node --check webui/app.js
 
       - name: Build portable desktop application

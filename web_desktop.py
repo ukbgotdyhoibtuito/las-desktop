@@ -6,7 +6,7 @@ from pathlib import Path
 
 import webview
 
-from engine_runtime import DATA
+from engine_core import DATA
 from web_backend import DesktopAPI
 
 

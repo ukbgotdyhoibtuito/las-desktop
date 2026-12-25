@@ -1,8 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist ".venv\Scripts\python.exe" (
-  ".venv\Scripts\python.exe" web_desktop.py
+if exist ".venv-web\Scripts\python.exe" (
+  ".venv-web\Scripts\python.exe" web_desktop.py
 ) else (
   py -3 web_desktop.py
 )

@@ -1,0 +1,2 @@
+pywebview>=5.4,<6
+markdown-it-py[linkify]>=3.0,<4
