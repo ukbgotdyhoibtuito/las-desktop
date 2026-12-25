@@ -285,7 +285,7 @@ QMenu::item:selected{background:@tn;}
 QPushButton#Chip{border-radius:16px;min-height:22px;padding:5px 14px;}
 QFrame#Composer QPushButton#Chip{border-radius:14px;min-height:28px;max-height:28px;padding:0 14px;}
 QWidget#Overlay{background:rgba(0,0,0,0.45);}
-QFrame#Dialog{background:@surface;border:1px solid @border;border-radius:22px;}
+QFrame#Dialog{background:@surface;border:1px solid @border;border-radius:16px;}
 QFrame#DialogHead{background:transparent;border:0;border-bottom:1px solid @border;border-radius:0;}
 QLabel#DialogTitle{font-size:15px;font-weight:700;}
 QPushButton#Close{background:transparent;border:0;border-radius:16px;min-width:32px;min-height:32px;padding:0;color:@muted;font-size:15px;}
@@ -1192,8 +1192,7 @@ class MainWindow(QMainWindow):
     def library_page(self) -> QWidget:
         page = QWidget()
         page.setObjectName("Page")
-        root = QVBoxLayout(page)
-        root.setContentsMargins(26, 6, 26, 0)
+        root = self.centered_column(page)
         root.setSpacing(0)
 
         header = QHBoxLayout()
@@ -1283,6 +1282,18 @@ class MainWindow(QMainWindow):
         name = re.sub(r"\.gguf$", "", filename, flags=re.I)
         name = re.sub(r"[-_.](i?q\d\w*|f16|f32|bf16)$", "", name, flags=re.I)
         return name.replace("-", " ").replace("_", " ")
+
+    def centered_column(self, page: QWidget) -> QVBoxLayout:
+        outer = QHBoxLayout(page)
+        outer.setContentsMargins(26, 6, 26, 0)
+        content = QWidget()
+        content.setMaximumWidth(1100)
+        outer.addStretch(1)
+        outer.addWidget(content, 100)
+        outer.addStretch(1)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        return layout
 
     def set_library_kind(self, kind: str) -> None:
         self.lib_kind = kind
@@ -1797,8 +1808,7 @@ class MainWindow(QMainWindow):
     def models_page(self) -> QWidget:
         page = QWidget()
         page.setObjectName("Page")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(26, 6, 26, 0)
+        layout = self.centered_column(page)
         layout.setSpacing(0)
         header = QHBoxLayout()
         header.setContentsMargins(0, 6, 0, 10)
@@ -1962,7 +1972,7 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout()
         dialog = QFrame()
         dialog.setObjectName("Dialog")
-        dialog.setMaximumSize(900, 670)
+        dialog.setMaximumSize(900, 720)
         column.addStretch(1)
         column.addWidget(dialog, 100)
         column.addStretch(1)
@@ -2011,13 +2021,18 @@ class MainWindow(QMainWindow):
             for frame in page_widget.findChildren(QFrame, "Card"):
                 frame.setObjectName("Flat")
                 frame.layout().setContentsMargins(0, 8, 0, 8)
-                frame.layout().setSpacing(14)
+                # 웹의 .fld: 위아래 12px, 항목마다 아래 구분선, 남는 높이로 벌어지지 않게
+                frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
                 box = frame.layout()
-                rows = [i for i in range(1, box.count()) if box.itemAt(i).layout() is not None]
-                for i in reversed(rows[1:]):
-                    line = QFrame()
-                    line.setObjectName("Line")
-                    box.insertWidget(i, line)
+                box.setSpacing(0)
+                for i in reversed(range(1, box.count())):
+                    row = box.itemAt(i).layout()
+                    if row is not None:
+                        row.setContentsMargins(0, 12, 0, 12)
+                        line = QFrame()
+                        line.setObjectName("Line")
+                        box.insertWidget(i + 1, line)
+            page_widget.layout().setSpacing(16)
             for combo in page_widget.findChildren(QComboBox):
                 combo.setMinimumWidth(0)
                 combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
