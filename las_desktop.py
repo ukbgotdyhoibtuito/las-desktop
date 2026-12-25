@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
-    QStackedWidget, QStyle, QVBoxLayout, QWidget,
+    QSplitter, QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
 from engine_runtime import (
