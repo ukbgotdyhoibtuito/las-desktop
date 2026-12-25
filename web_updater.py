@@ -1,4 +1,4 @@
-"""웹 UI 버전의 앱 내 업데이트 (Qt 없이). data/ 폴더는 건드리지 않는다."""
+"""웹 UI 데스크톱 전용 Release에서 업데이트한다. data/ 폴더는 보존한다."""
 from __future__ import annotations
 
 import hashlib
@@ -12,7 +12,8 @@ import zipfile
 
 from engine_core import APP_ROOT, TEMP_DIR
 
-LATEST_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases/latest"
+RELEASES_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases?per_page=100"
+RELEASE_PREFIX = "web-build-"
 ASSET_NAME = "Local-AI-Studio-WebUI-Preview-Windows-x64.zip"
 EXE_NAME = "Local AI Studio Web.exe"
 UPDATE_DIR = TEMP_DIR / "update"
@@ -51,22 +52,36 @@ def current_build() -> int:
 
 
 def _open(url: str):
-    return urllib.request.urlopen(
-        urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"}), timeout=60)
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "Local-AI-Studio-Desktop",
+        "Accept": "application/vnd.github+json",
+    })
+    return urllib.request.urlopen(request, timeout=60)
 
 
 def latest_release() -> dict:
-    with _open(LATEST_URL) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    asset = next((a for a in payload.get("assets", []) if a.get("name") == ASSET_NAME), None)
-    if asset is None:
-        raise RuntimeError("최신 빌드에 웹 버전 파일이 아직 없어요.")
-    return {"build": int(str(payload.get("tag_name", "")).removeprefix("build-")),
-            "url": asset["browser_download_url"], "size": asset["size"], "digest": asset.get("digest") or ""}
+    with _open(RELEASES_URL) as response:
+        releases = json.loads(response.read().decode("utf-8"))
+    candidates = []
+    for item in releases:
+        tag = str(item.get("tag_name", ""))
+        if item.get("draft") or item.get("prerelease") or not tag.startswith(RELEASE_PREFIX):
+            continue
+        try:
+            build = int(tag.removeprefix(RELEASE_PREFIX))
+        except ValueError:
+            continue
+        asset = next((a for a in item.get("assets", []) if a.get("name") == ASSET_NAME), None)
+        if asset:
+            candidates.append((build, item, asset))
+    if not candidates:
+        raise RuntimeError("Web UI 채널의 배포 빌드를 찾을 수 없습니다.")
+    build, item, asset = max(candidates, key=lambda x: x[0])
+    return {"build": build, "url": asset["browser_download_url"], "size": asset["size"],
+            "digest": asset.get("digest") or ""}
 
 
 def download_and_launch(release: dict) -> None:
-    """받아서 확인한 뒤 교체 스크립트를 띄운다. 호출한 쪽이 앱을 종료해야 한다."""
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
     archive = TEMP_DIR / ASSET_NAME
     shutil.rmtree(UPDATE_DIR, ignore_errors=True)

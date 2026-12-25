@@ -1,4 +1,4 @@
-"""GitHub Release 에 올라온 최신 빌드를 받아 앱 폴더를 교체한다. data/ 폴더는 건드리지 않는다."""
+"""GitHub의 Qt 전용 Release에서 최신 빌드를 받아 앱 폴더를 교체한다. data/ 폴더는 보존한다."""
 from __future__ import annotations
 
 import hashlib
@@ -11,15 +11,13 @@ import urllib.request
 import zipfile
 
 from PySide6.QtCore import QThread, Signal
-
 from engine_runtime import APP_ROOT, TEMP_DIR
 
-LATEST_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases/latest"
+RELEASES_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases?per_page=100"
+RELEASE_PREFIX = "qt-build-"
 ASSET_NAME = "Local-AI-Studio-Windows-x64.zip"
 UPDATE_DIR = TEMP_DIR / "update"
 
-# 앱이 완전히 꺼진 뒤 파일을 바꾸고 다시 켜는 스크립트.
-# _internal 과 runtime 은 통째로 맞추고(/MIR), 나머지는 덮어쓰기만 한다. data 는 복사에서 뺀다.
 APPLY_SCRIPT = r"""param([int]$AppPid, [string]$Source, [string]$Target)
 Wait-Process -Id $AppPid -Timeout 90 -ErrorAction SilentlyContinue
 if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) { exit 1 }
@@ -44,7 +42,6 @@ Remove-Item $Source -Recurse -Force -ErrorAction SilentlyContinue
 
 
 def can_update() -> bool:
-    """배포 ZIP(exe)에서만 가능. 소스 실행은 git pull 로 받는다."""
     return sys.platform == "win32" and bool(getattr(sys, "frozen", False))
 
 
@@ -56,15 +53,40 @@ def current_build() -> int:
 
 
 def _open(url: str):
-    return urllib.request.urlopen(
-        urllib.request.Request(url, headers={"User-Agent": "Local-AI-Studio-Desktop"}), timeout=60)
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "Local-AI-Studio-Desktop",
+        "Accept": "application/vnd.github+json",
+    })
+    return urllib.request.urlopen(request, timeout=60)
 
 
 def parse_release(payload: dict) -> dict:
-    build = int(str(payload.get("tag_name", "")).removeprefix("build-"))
+    tag = str(payload.get("tag_name", ""))
+    if not tag.startswith(RELEASE_PREFIX):
+        raise RuntimeError("Qt 업데이트 채널의 Release가 아닙니다.")
+    build = int(tag.removeprefix(RELEASE_PREFIX))
     asset = next(a for a in payload.get("assets", []) if a.get("name") == ASSET_NAME)
     return {"build": build, "url": asset["browser_download_url"], "size": asset["size"],
             "digest": asset.get("digest") or ""}
+
+
+def latest_release() -> dict:
+    with _open(RELEASES_URL) as response:
+        releases = json.loads(response.read().decode("utf-8"))
+    candidates = []
+    for item in releases:
+        tag = str(item.get("tag_name", ""))
+        if item.get("draft") or item.get("prerelease") or not tag.startswith(RELEASE_PREFIX):
+            continue
+        try:
+            build = int(tag.removeprefix(RELEASE_PREFIX))
+        except ValueError:
+            continue
+        if any(a.get("name") == ASSET_NAME for a in item.get("assets", [])):
+            candidates.append((build, item))
+    if not candidates:
+        raise RuntimeError("Qt 채널의 배포 빌드를 찾을 수 없습니다.")
+    return parse_release(max(candidates, key=lambda x: x[0])[1])
 
 
 class UpdateCheckWorker(QThread):
@@ -72,8 +94,7 @@ class UpdateCheckWorker(QThread):
 
     def run(self) -> None:
         try:
-            with _open(LATEST_URL) as response:
-                release = parse_release(json.loads(response.read().decode("utf-8")))
+            release = latest_release()
             self.completed.emit(True, "", release)
         except Exception as exc:
             self.completed.emit(False, f"업데이트를 확인하지 못했습니다: {exc}", None)
@@ -121,7 +142,6 @@ class UpdateDownloadWorker(QThread):
 
 
 def launch_apply() -> None:
-    """교체 스크립트를 띄운다. 호출한 뒤 앱을 종료해야 한다."""
     script = TEMP_DIR / "apply-update.ps1"
     script.write_text(APPLY_SCRIPT, encoding="utf-8-sig")
     subprocess.Popen(
