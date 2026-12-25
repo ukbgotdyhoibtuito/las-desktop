@@ -13,10 +13,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+from markdown_it import MarkdownIt
 from pathlib import Path
 
 import engine_runtime as engine
 import imagegen_runtime as imagegen
+
+MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable(["table", "strikethrough"])
+
 
 class DesktopAPI:
     def __init__(self):
@@ -67,6 +72,9 @@ class DesktopAPI:
         temp = self._settings_path.with_suffix(".tmp")
         temp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temp, self._settings_path)
+
+    def render_markdown(self, content):
+        return MARKDOWN.render(str(content or ""))
 
     def list_chats(self, query=""):
         query = str(query or "").strip()
@@ -295,7 +303,7 @@ class DesktopAPI:
         return {"items": [{"id": x.get("id", ""), "downloads": x.get("downloads", 0)}
                           for x in rows if x.get("id")]}
 
-    def repo_files(self, repo_id):
+    def repo_files(self, repo_id, image=False):
         repo_id = str(repo_id or "").strip()
         if not engine.valid_repo_id(repo_id):
             return {"error": "저장소는 사용자/모델 형식으로 입력하세요."}
