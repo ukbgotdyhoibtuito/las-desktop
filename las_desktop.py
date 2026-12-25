@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -2872,6 +2872,12 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def load_fonts() -> None:
+    """웹과 같은 글꼴(Pretendard)을 앱에 담아 쓴다."""
+    for path in (Path(__file__).resolve().parent / "assets" / "fonts").glob("*.otf"):
+        QFontDatabase.addApplicationFont(str(path))
+
+
 def main() -> int:
     try:
         prepare_storage()
@@ -2880,6 +2886,7 @@ def main() -> int:
         QMessageBox.critical(None, "Local AI Studio", str(exc))
         return 2
     app = QApplication(sys.argv)
+    load_fonts()
     database = connect_db()
     engine = LocalEngine()
     window = MainWindow(database, engine)
