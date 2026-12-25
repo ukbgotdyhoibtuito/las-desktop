@@ -240,6 +240,21 @@ class DesktopAPI:
         self.engine.stop()
         return {"ok": True}
 
+    def delete_model(self, raw_path, image=False):
+        path = Path(str(raw_path)).resolve()
+        allowed_dir = imagegen.IMAGE_MODEL_DIR.resolve() if image else engine.MODEL_DIR.resolve()
+        if path.parent != allowed_dir or not path.is_file():
+            return {"error": "앱 내부 모델 파일만 삭제할 수 있습니다."}
+        if not image and self.engine.is_running():
+            if path == self.engine.model_path or path == self.engine.projector_path:
+                return {"error": "현재 실행 중인 모델입니다. 먼저 모델을 중지하세요."}
+        if image and path.suffix.lower() not in imagegen.IMAGE_MODEL_SUFFIXES:
+            return {"error": "이미지 모델 파일 형식이 아닙니다."}
+        if not image and path.suffix.lower() != ".gguf":
+            return {"error": "GGUF 모델 파일만 삭제할 수 있습니다."}
+        path.unlink()
+        return {"ok": True}
+
     def send_message(self, messages):
         if not self.engine.is_running():
             return {"error": "먼저 모델 관리에서 대화 모델을 실행하세요."}
