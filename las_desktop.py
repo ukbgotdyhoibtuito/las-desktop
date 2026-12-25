@@ -637,7 +637,7 @@ class MainWindow(QMainWindow):
         self.nav_group.setExclusive(True)
 
         def nav_button(key: str, label: str, handler=None) -> QPushButton:
-            button = QPushButton(label)
+            button = QPushButton("  " + label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -708,8 +708,10 @@ class MainWindow(QMainWindow):
     def chat_page(self) -> QWidget:
         page = QWidget()
         page.setObjectName("Page")
-        outer = QHBoxLayout(page)
-        outer.setContentsMargins(22, 0, 22, 0)
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(22, 0, 22, 0)
+        page_layout.setSpacing(0)
+        outer = QHBoxLayout()
         outer.addStretch(1)
         column = QWidget()
         column.setMaximumWidth(820)
@@ -740,7 +742,8 @@ class MainWindow(QMainWindow):
         self.status.hide()
         top_row.addWidget(self.status)
         top_row.addStretch(1)
-        layout.addWidget(top)
+        page_layout.addWidget(top)  # 웹처럼 본문 폭이 아니라 화면 왼쪽 위에 둔다
+        page_layout.addLayout(outer, 1)
 
         self.chat_header = QWidget()
         header = QHBoxLayout(self.chat_header)
@@ -2428,8 +2431,8 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
             self.history.addItem(item)
-        if not self.history.count():
-            empty = QListWidgetItem("검색 결과가 없어요" if query else "아직 채팅이 없어요")
+        if query and not self.history.count():
+            empty = QListWidgetItem("검색 결과가 없어요")
             empty.setFlags(Qt.ItemFlag.NoItemFlags)
             self.history.addItem(empty)
         # 검색창은 대화가 많아졌을 때만 보인다
