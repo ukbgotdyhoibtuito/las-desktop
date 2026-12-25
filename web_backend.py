@@ -214,7 +214,11 @@ class DesktopAPI:
             return {"events": [], "done": True, "error": "작업을 찾을 수 없습니다."}
         with job["lock"]:
             events, job["events"] = job["events"], []
-        return {"events": events, "done": job["done"], "result": job["result"], "error": job.get("error")}
+            done, result, error = job["done"], job["result"], job.get("error")
+        if done:
+            with self._lock:
+                self._jobs.pop(str(job_id), None)
+        return {"events": events, "done": done, "result": result, "error": error}
 
     def cancel_job(self, job_id):
         with self._lock:
@@ -507,6 +511,19 @@ class DesktopAPI:
             return {"error": str(exc)}
 
     def shutdown(self):
+        with self._lock:
+            jobs = list(self._jobs.values())
+        for job in jobs:
+            job["cancel"].set()
+            pending = job.get("approval")
+            if pending is not None:
+                pending.decide(False)
+            response = job.get("response")
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
         self.engine.stop()
         try:
             with self._db_lock:
