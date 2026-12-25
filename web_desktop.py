@@ -12,7 +12,7 @@ from web_backend import DesktopAPI
 
 def main():
     api = DesktopAPI()
-    ui = APP_ROOT / "webui" / "index.html"
+    ui = Path(__file__).resolve().parent / "webui" / "index.html"
     if not ui.is_file():
         raise RuntimeError(f"웹 프론트엔드 파일을 찾을 수 없습니다: {ui}")
     window = webview.create_window(
