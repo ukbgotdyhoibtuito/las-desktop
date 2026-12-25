@@ -332,14 +332,14 @@ QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
 QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
 QPushButton#More:hover{color:@text;}
 QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
-QFrame#Flat QComboBox{background:@field;border:1px solid @fieldLine;border-radius:8px;padding:6px 28px 6px 12px;font-size:14px;min-height:22px;}
+QFrame#Flat QComboBox{background:@field;border:1px solid @fieldLine;border-radius:14px;padding:3px 28px 3px 14px;font-size:14px;min-height:22px;}
 QFrame#Flat QComboBox:hover{background:@fieldHover;}
-QFrame#Flat QPushButton{background:@fieldHover;border:1px solid @fieldLine;border-radius:10px;padding:7px 16px;min-height:22px;font-size:14px;font-weight:600;}
+QFrame#Flat QPushButton{background:@fieldHover;border:1px solid @fieldLine;border-radius:14px;padding:3px 16px;min-height:22px;font-size:14px;font-weight:600;}
 QFrame#Flat QPushButton:hover{border-color:@muted;}
 QFrame#Flat QPushButton#Primary{background:@accent;border-color:@accent;color:#ffffff;}
 QFrame#Flat QPushButton:disabled{color:@muted;}
 QFrame#Flat QPushButton#Primary:disabled{background:@fieldHover;border-color:@fieldLine;color:@muted;}
-QFrame#Flat QLabel#MaskedPath{background:@field;border:1px solid @fieldLine;border-radius:8px;padding:8px 12px;}
+QFrame#Flat QLabel#MaskedPath{background:@field;border:1px solid @fieldLine;border-radius:14px;padding:4px 14px;}
 QFrame#Dialog QLineEdit{background:@field;border:1px solid @fieldLine;border-radius:10px;}
 /* END WEB-AGENT */
 """
