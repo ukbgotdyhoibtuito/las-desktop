@@ -728,3 +728,10 @@ button,input,textarea,select{font-family:inherit}
 
 #page-agent .comp{align-items:center}
 #agentModeOff{white-space:nowrap;flex:none}
+
+/* HTML 미리보기 패널 (Qt 앱 기능) */
+#codePreview{position:fixed;top:0;right:0;bottom:0;width:min(46vw,720px);z-index:20;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--ln)}
+#codePreview[hidden]{display:none}
+#codePreview header{display:flex;align-items:center;padding:8px 12px}
+#codePreview iframe{flex:1;border:0;background:#fff}
+body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}

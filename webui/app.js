@@ -83,3 +83,7 @@ $("#updateBtn").onclick=async()=>{const b=$("#updateBtn"),label=$("#updateText")
 })();
 
 $("#agentModeOn").onclick=()=>{$("#plusMenu").hidden=true;page("agent");$("#agentPrompt").focus()};$("#agentModeOff").onclick=()=>page("chat");
+
+function markPreviews(box){box.querySelectorAll("pre>code.language-html:not([data-pv])").forEach(c=>{c.dataset.pv=1;const b=document.createElement("button");b.className="chip";b.textContent="미리보기";b.onclick=()=>{$("#previewFrame").srcdoc=c.textContent;$("#codePreview").hidden=false};c.parentElement.after(b)})}
+["#messages","#agentMessages"].forEach(q=>{const box=$(q);new MutationObserver(()=>markPreviews(box)).observe(box,{childList:true,subtree:true})});
+$("#closePreview").onclick=()=>{$("#codePreview").hidden=true;$("#previewFrame").srcdoc=""};
