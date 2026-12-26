@@ -725,3 +725,6 @@ button,input,textarea,select{font-family:inherit}
 .update-progress-track i{display:block;width:0;height:100%;border-radius:99px;background:var(--ac);transition:width .18s}
 .update-progress span{min-width:42px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub)}
 @media(max-width:650px){.settings-overlay{padding:8px}.settings-dialog{height:calc(100dvh - 16px);border-radius:12px}.settings-rail{width:142px;padding:10px 7px}.settings-content{padding:12px 10px}.settings-row{grid-template-columns:1fr;gap:6px}.settings-head{height:56px}}
+
+#page-agent .comp{align-items:center}
+#agentModeOff{white-space:nowrap;flex:none}
