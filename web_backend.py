@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import json
 import mimetypes
 import os
@@ -29,8 +30,8 @@ def _create_markdown_renderer():
     def render_fence(tokens, idx, options, env):
         token=tokens[idx]
         language=(token.info or "").strip().split(maxsplit=1)[0].lower() if token.info else ""
-        code=token.content.rstrip("\\n")
-        previewable=language in {"html","htm","svg"} or (not language and bool(re.match(r"\\s*(<!doctype html|<html|<svg)",code,re.I)))
+        code=token.content.rstrip("\n")
+        previewable=language in {"html","htm","svg"} or (not language and bool(re.match(r"\s*(<!doctype html|<html|<svg)",code,re.I)))
         preview='<button type="button" data-code-action="preview">미리보기</button>' if previewable else ""
         return ('<section class="md-code"><header class="md-code-head"><span>'+html.escape(language or "코드")+'</span><nav>'
                 '<button type="button" data-code-action="copy">복사</button><button type="button" data-code-action="save">저장</button>'+preview+
