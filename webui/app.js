@@ -76,6 +76,6 @@ $("#updateBtn").onclick=async()=>{const b=$("#updateBtn"),label=$("#updateText")
  const closeDialog=()=>page(previousPage);if(close)close.onclick=closeDialog;
  if(settings)settings.addEventListener("pointerdown",e=>{if(e.target===settings)closeDialog()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&settings.classList.contains("active"))closeDialog()});
- $(".settings-nav").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.settingsTab;$(".settings-nav").forEach(item=>item.classList.toggle("on",item===button));$(".settings-panel").forEach(panel=>{const active=panel.dataset.settingsPanel===key;panel.hidden=!active;panel.classList.toggle("active",active)})}));
- $("#settingsSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLocaleLowerCase();$(".settings-nav").forEach(button=>button.hidden=!!q&&!button.textContent.toLocaleLowerCase().includes(q));const active=$(".settings-nav.on");if(active?.hidden)$(".settings-nav:not([hidden])")?.click()});
+ document.querySelectorAll(".settings-nav").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.settingsTab;document.querySelectorAll(".settings-nav").forEach(item=>item.classList.toggle("on",item===button));document.querySelectorAll(".settings-panel").forEach(panel=>{const active=panel.dataset.settingsPanel===key;panel.hidden=!active;panel.classList.toggle("active",active)})}));
+ $("#settingsSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLocaleLowerCase();document.querySelectorAll(".settings-nav").forEach(button=>button.hidden=!!q&&!button.textContent.toLocaleLowerCase().includes(q));const active=$(".settings-nav.on");if(active?.hidden)$(".settings-nav:not([hidden])")?.click()});
 })();
