@@ -1374,3 +1374,14 @@ dialog[open]::backdrop{animation:popbg .14s ease-out}
 #librarySearch{width:240px;max-width:40vw;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:12px;padding:0 14px;height:38px;box-sizing:border-box;font:inherit;font-size:14px;outline:0;}
 #libraryPreview{display:none!important}
 @media(max-width:700px){.ag.imgv #page-image{padding:10px 14px 0}#librarySearch{width:100%;max-width:none}}
+
+/* 화면별 실제 배치: 이미지 생성은 프롬프트/옵션과 결과의 2열 구성 */
+.ag.imgv #page-image .two{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-areas:"p r";grid-template-rows:minmax(0,1fr);align-items:start}
+.ag.imgv #page-image .pa{grid-area:p}.ag.imgv #page-image .ra{grid-area:r;min-width:0}
+.ag.imgv #page-image .qt-image-preview{min-height:360px}
+#modelList,#imageModelList{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+#modelList .model-row,#imageModelList .result-row{display:flex;align-items:center;gap:10px;min-width:0;padding:14px 16px;background:var(--card);border-radius:16px;box-shadow:0 0 0 1px var(--ln)}
+#modelList .model-name,#imageModelList .model-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+#modelList small{color:var(--sub);white-space:nowrap}
+#modelList button,#imageModelList button{height:32px;min-height:0;padding:0 12px;font-size:13px}
+@media(max-width:760px){.ag.imgv #page-image .two{grid-template-columns:1fr;grid-template-areas:"p" "r";grid-template-rows:auto auto}#modelList,#imageModelList{grid-template-columns:1fr}}
