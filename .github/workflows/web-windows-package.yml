@@ -47,7 +47,7 @@ jobs:
           python -m py_compile web_desktop.py web_backend.py web_agent.py engine_core.py web_imagegen.py web_updater.py
           node --check webui/app.js
       - name: Build Web UI desktop application
-        run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio Web UI" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
+        run: pyinstaller --noconfirm --clean --windowed --onedir --name "Web UI" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
       - name: Bundle runtimes
         shell: pwsh
         env:
@@ -70,4 +70,4 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "web-build-${{ github.run_number }}" "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" --target "${{ github.sha }}" --title "Web UI Local AI Studio Web UI Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest=false
+        run: gh release create "web-build-${{ github.run_number }}" "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" --target "${{ github.sha }}" --title "Local AI Studio Web UI Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest=false
