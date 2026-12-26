@@ -762,3 +762,18 @@ body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}
 .settings-danger{margin-top:28px;padding-top:18px;border-top:1px solid var(--ln)}
 .danger{border:0;border-radius:10px;padding:8px 13px;background:#a93434;color:#fff;cursor:pointer}
 @media(max-width:800px){.qt-library-layout{grid-template-columns:1fr}.qt-library-preview{position:static}.qt-page{padding:18px 14px 28px}}
+
+#messages .m.a{white-space:normal;overflow-wrap:anywhere;line-height:1.6}#messages .m.a p{margin:0 0 10px;line-height:1.6}
+#messages .m.a h1,#messages .m.a h2,#messages .m.a h3,#messages .m.a h4,#messages .m.a h5,#messages .m.a h6{margin:15px 0 7px;font-weight:650;line-height:1.35}
+#messages .m.a h1{font-size:1.4em}#messages .m.a h2{font-size:1.22em;border-bottom:1px solid var(--ln);padding-bottom:4px}#messages .m.a h3{font-size:1.08em}
+#messages .m.a ul,#messages .m.a ol{margin:0 0 10px;padding-left:24px}#messages .m.a li{margin:4px 0;line-height:1.45}
+#messages .m.a blockquote{margin:0 0 10px;padding:7px 13px;border-left:3px solid var(--ac);background:var(--bg);border-radius:0 8px 8px 0}
+#messages .m.a hr{border:0;border-top:1px solid var(--ln);margin:12px 0}#messages .m.a a{color:var(--ac);text-decoration:none}
+#messages .m.a :not(pre)>code{background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:1px 6px;font:.9em ui-monospace,Consolas,monospace}
+#messages .m.a .md-code{margin:10px 0;border:1px solid var(--ln);border-radius:12px;overflow:hidden;background:var(--card)}
+#messages .m.a .md-code-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--ln);font-size:12px;color:var(--sub)}
+#messages .m.a .md-code-head nav{display:flex;gap:5px}#messages .m.a .md-code-head button{border:0;border-radius:6px;padding:4px 8px;background:transparent;color:var(--ac);font:inherit;cursor:pointer}
+#messages .m.a .md-code pre{margin:0;padding:12px 14px;max-height:440px;overflow:auto;white-space:pre;font:12.5px/1.55 Consolas,ui-monospace,monospace;tab-size:4}
+#messages .m.a .md-code pre code{background:none;border:0;padding:0;font:inherit}#messages .m.a table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;margin:10px 0}
+#messages .m.a th,#messages .m.a td{padding:7px 10px;border:1px solid var(--ln);text-align:left;vertical-align:top}#messages .m.a th{background:var(--bg);font-weight:600;white-space:nowrap}
+#messages .m.a input[type=checkbox]{accent-color:var(--ac);margin-right:6px}#messages .m.a img{max-width:min(100%,560px);height:auto}

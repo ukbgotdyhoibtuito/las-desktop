@@ -16,13 +16,29 @@ import urllib.request
 import uuid
 
 from markdown_it import MarkdownIt
+from mdit_py_plugins.tasklists import tasklists_plugin
 from pathlib import Path
 
 import web_engine as engine
 import web_imagegen as imagegen
 from web_agent import AgentRunner, SKIP_DIRECTORIES, TEXT_EXTENSIONS, WORKSPACE
 
-MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable(["table", "strikethrough"])
+def _create_markdown_renderer():
+    parser = MarkdownIt("gfm-like", {"html": False, "linkify": True, "breaks": True})
+    tasklists_plugin(parser)
+    def render_fence(tokens, idx, options, env):
+        token=tokens[idx]
+        language=(token.info or "").strip().split(maxsplit=1)[0].lower() if token.info else ""
+        code=token.content.rstrip("\\n")
+        previewable=language in {"html","htm","svg"} or (not language and bool(re.match(r"\\s*(<!doctype html|<html|<svg)",code,re.I)))
+        preview='<button type="button" data-code-action="preview">미리보기</button>' if previewable else ""
+        return ('<section class="md-code"><header class="md-code-head"><span>'+html.escape(language or "코드")+'</span><nav>'
+                '<button type="button" data-code-action="copy">복사</button><button type="button" data-code-action="save">저장</button>'+preview+
+                '</nav></header><pre><code>'+html.escape(code)+'</code></pre></section>')
+    parser.renderer.rules["fence"]=render_fence
+    return parser
+
+MARKDOWN = _create_markdown_renderer()
 
 
 class DesktopAPI:
