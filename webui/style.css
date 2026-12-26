@@ -607,6 +607,7 @@ dialog[open]::backdrop{animation:popbg .14s ease-out}
 #libraryGrid img,#imageOutput img{max-width:100%;border-radius:12px}
 button.ci{border:0;background:none;color:var(--tx);text-align:left;width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:14px;flex:none}
 button.ci.on{background:color-mix(in srgb,var(--tx) 8%,transparent)}
+.chat-context-menu{position:fixed;z-index:90;min-width:160px;padding:5px;background:var(--card);border:1px solid var(--ln);border-radius:11px;box-shadow:0 8px 28px #0005}.chat-context-menu button{display:block;width:100%;padding:9px 12px;border:0;border-radius:7px;text-align:left;background:none;color:var(--tx);cursor:pointer}.chat-context-menu button:hover{background:color-mix(in srgb,var(--tx) 8%,transparent)}
 #nimage::before,#nagent::before{content:"";width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat}
 #nimage{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E")}
 #nagent{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/%3E%3C/svg%3E")}
@@ -739,8 +740,8 @@ body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}
 /* 에이전트 모드: 채팅 화면과 같은 배치 */
 .page#page-agent.active,.am:has(#page-settings.active) #page-agent.active{display:flex;flex-direction:column;overflow:hidden}
 #agentMessages{flex:1;min-height:0;overflow:auto;width:100%;max-width:760px;margin:0 auto;padding:12px 16px}
-#agentStatus{width:100%;max-width:760px;margin:0 auto;padding:4px 16px}
-#page-agent .comp textarea{flex:1;width:auto;min-width:0;margin:0;background:none;border:0;resize:none}
+#agentStatus{display:none}
+#page-agent .comp textarea{flex:1;width:auto;min-width:0;margin:0;background:none;border:0;resize:none;min-height:44px;padding:10px 12px}
 #page-agent .circ{flex:none}
 
 /* Web UI 기능 패리티: 라이브러리 미리보기와 데이터 초기화 */

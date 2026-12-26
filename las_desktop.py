@@ -2136,7 +2136,9 @@ class MainWindow(QMainWindow):
         self.update_button.clicked.connect(lambda checked=False: self.check_update())
         self.update_button.setEnabled(can_update())
         build = current_build()
-        update_box.addLayout(self.setting_row(f"현재 버전: 빌드 {build}" if build else "현재 버전: 알 수 없음",
+        qt_version = "1.0.0"
+        update_box.addWidget(QLabel(f"Qt {qt_version}  ·  Web UI 1.0.0"))
+        update_box.addLayout(self.setting_row(f"빌드 번호: {build}" if build else "빌드 번호: 개발 버전",
                                               self.update_button))
         self.update_bar = QProgressBar()
         self.update_bar.setTextVisible(False)

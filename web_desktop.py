@@ -86,6 +86,10 @@ class AppAPI(DesktopAPI):
     def current_build(self):
         return web_updater.current_build()
 
+    def version_info(self):
+        build = web_updater.current_build()
+        return {"qt": "1.0.0", "web": "1.0.0", "channel": "Web UI", "build": build}
+
     def update_start(self):
         with self._update_lock:
             if self._update_state["running"]:

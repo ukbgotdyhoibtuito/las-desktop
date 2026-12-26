@@ -108,7 +108,19 @@ def build_api_messages(messages: list[dict]) -> list[dict]:
         if images:
             parts = [{"type": "text", "text": text}]
             for image_path in images:
-                parts.append({"type": "image_url", "image_url": {"url": image_data_url(image_path)}})
+                path = Path(image_path).resolve()
+                if path.parent != (DATA / "attachments").resolve() or not path.is_file():
+                    continue
+                mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+                if mime in ("image/png", "image/jpeg", "image/webp"):
+                    parts.append({"type": "image_url", "image_url": {"url": image_data_url(path)}})
+                elif path.suffix.lower() in {".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".log"} and path.stat().st_size <= 1024 * 1024:
+                    try:
+                        parts[0]["text"] += f"\n\n[첨부 파일: {path.name}]\n{path.read_text(encoding='utf-8')}"
+                    except UnicodeDecodeError:
+                        parts[0]["text"] += f"\n\n[첨부 파일 {path.name}: UTF-8 텍스트로 읽을 수 없음]"
+                else:
+                    parts[0]["text"] += f"\n\n[첨부 파일: {path.name}. 본문 추출 미지원 형식]"
             result.append({"role": message["role"], "content": parts})
         else:
             result.append({"role": message["role"], "content": text})

@@ -170,6 +170,15 @@ class DesktopAPI:
                 items.append({"role": row["role"], "content": row["content"], "images": images})
         return {"chat": dict(chat), "messages": items}
 
+    def rename_chat(self, chat_id, title):
+        title = str(title or "").strip()[:100]
+        if not title:
+            return {"error": "채팅 이름을 입력하세요."}
+        with self._db_lock:
+            cur = self.db.execute("UPDATE chats SET title=?,updated=? WHERE id=?", (title, time.time(), int(chat_id)))
+            self.db.commit()
+        return {"ok": bool(cur.rowcount)}
+
     def delete_chat(self, chat_id):
         with self._db_lock:
             self.db.execute("DELETE FROM chats WHERE id=?", (int(chat_id),))
@@ -325,10 +334,16 @@ class DesktopAPI:
                 self._finish(job, {"cancelled": job["cancel"].is_set(),
                                    "elapsed_s": round(time.perf_counter() - started, 2)})
             except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", "replace")[:1200]
-                self._finish(job, error=f"HTTP {exc.code}: {detail}")
+                if job["cancel"].is_set():
+                    self._finish(job, {"cancelled": True, "elapsed_s": round(time.perf_counter() - started, 2)})
+                else:
+                    detail = exc.read().decode("utf-8", "replace")[:1200]
+                    self._finish(job, error=f"HTTP {exc.code}: {detail}")
             except Exception as exc:
-                self._finish(job, error=str(exc))
+                if job["cancel"].is_set():
+                    self._finish(job, {"cancelled": True, "elapsed_s": round(time.perf_counter() - started, 2)})
+                else:
+                    self._finish(job, error=str(exc))
         threading.Thread(target=work, daemon=True, name="chat-stream").start()
         return {"job_id": job["id"]}
 
@@ -443,6 +458,23 @@ class DesktopAPI:
         for path in (engine.DATA / "attachments").glob("secret-*"):
             path.unlink(missing_ok=True)
         return {"ok": True}
+
+    def upload_file(self, data_url, name="file.bin", secret=False):
+        match = re.fullmatch(r"data:([A-Za-z0-9.+/-]+)?;base64,([A-Za-z0-9+/=]+)", str(data_url or ""))
+        if not match:
+            return {"error": "파일 데이터 형식이 올바르지 않습니다."}
+        try:
+            raw = base64.b64decode(match.group(2), validate=True)
+        except (ValueError, base64.binascii.Error):
+            return {"error": "파일 데이터를 읽을 수 없습니다."}
+        if not raw or len(raw) > 20 * 1024 * 1024:
+            return {"error": "파일 크기는 1바이트 이상 20MB 이하만 지원합니다."}
+        safe_name = Path(str(name)).name
+        folder = engine.DATA / "attachments"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (("secret-" if secret else "") + uuid.uuid4().hex + Path(safe_name).suffix[:16])
+        path.write_bytes(raw)
+        return {"path": str(path), "name": safe_name, "mime": match.group(1) or "application/octet-stream"}
 
     def upload_image(self, data_url, name="image.png", secret=False):
         match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", str(data_url or ""))
