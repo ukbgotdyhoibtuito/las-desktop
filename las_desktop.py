@@ -338,6 +338,17 @@ QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-he
 QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
 QPushButton#Copy:hover{background:@tn;}
 QLabel#Message{font-family:'Pretendard';font-size:15px;}
+QFrame#CodeBlock{background:@surface;border:1px solid @border;border-radius:14px;}
+QFrame#CodeHead{background:transparent;border:0;border-bottom:1px solid @border;}
+QFrame#CodeBlock QPlainTextEdit{background:transparent;border:0;border-radius:0;padding:4px 10px 0 10px;font-family:Consolas,monospace;font-size:13px;}
+QFrame#CodeBlock QScrollBar:horizontal{height:8px;background:transparent;margin:0 8px;}
+QFrame#CodeBlock QScrollBar::handle:horizontal{background:@border;border-radius:4px;min-width:30px;}
+QFrame#CodeBlock QScrollBar::add-line,QFrame#CodeBlock QScrollBar::sub-line,QFrame#CodeBlock QScrollBar::add-page,QFrame#CodeBlock QScrollBar::sub-page{width:0;background:transparent;}
+QFrame#ArtifactPanel QPushButton#Chip{padding:4px 10px;min-width:0;}
+QPushButton#CodeAction{background:transparent;border:0;border-radius:6px;padding:3px 9px;color:@muted;font-size:12px;}
+QPushButton#CodeAction:hover{background:@hover;color:@text;}
+QFrame#ArtifactPanel{background:@surface;border:1px solid @border;border-radius:18px;}
+QFrame#ArtifactPanel QPlainTextEdit{background:@bg;border:0;border-radius:12px;font-family:Consolas,monospace;font-size:13px;padding:10px;}
 QLabel#Time{color:@muted;font-size:12px;padding:0 4px;}
 QFrame#PlusMenu{background:@bg;border:1px solid @border;border-radius:16px;}
 QPushButton#PlusItem{background:transparent;border:0;border-radius:10px;min-height:44px;padding:0;}
@@ -437,111 +448,204 @@ def make_arrow_icon(theme: str) -> str:
     return path.as_posix()
 
 
-class RichMessageLabel(QLabel):
-    """Web-style Markdown renderer with copy/save controls and a safe static preview."""
+def breakable(text: str) -> str:
+    """공백 없이 긴 문자열도 줄바꿈되게 끊을 자리를 넣는다."""
+    return re.sub(r"\S{40,}", lambda m: "\u200b".join(m[0][i:i + 24] for i in range(0, len(m[0]), 24)), text)
+
+
+def save_code(parent, language: str, code: str) -> None:
+    extension_map = {"javascript": "js", "typescript": "ts", "python": "py", "markdown": "md",
+                     "html": "html", "htm": "html", "svg": "svg", "bash": "sh", "shell": "sh"}
+    extension = extension_map.get(language, language if re.fullmatch(r"[a-z0-9]{1,5}", language) else "txt")
+    path, _ = QFileDialog.getSaveFileName(parent, "코드 저장", f"code.{extension}", "모든 파일 (*)")
+    if path:
+        try:
+            Path(path).write_text(code, encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(parent, "저장 실패", str(exc))
+
+
+class CodeView(QPlainTextEdit):
+    """코드는 줄바꿈 없이 블록 안에서만 스크롤한다. 세로로 넘치지 않으면 휠은 대화창에 넘긴다."""
+    def wheelEvent(self, event) -> None:
+        delta = event.angleDelta()
+        if abs(delta.y()) > abs(delta.x()) and not self.verticalScrollBar().maximum():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+
+
+class CodeBlock(QFrame):
+    def __init__(self, language: str, code: str):
+        super().__init__()
+        self.setObjectName("CodeBlock")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(1, 1, 1, 6)
+        outer.setSpacing(0)
+        head = QFrame()
+        head.setObjectName("CodeHead")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(14, 4, 8, 4)
+        row.setSpacing(2)
+        self.name = QLabel()
+        self.name.setObjectName("Muted")
+        row.addWidget(self.name, 1)
+        self.preview = self.action("미리보기", self.open_preview)
+        self.save = self.action("저장", lambda: save_code(self, self.language, self.code))
+        self.copy = self.action("복사", self.copy_code)
+        for button in (self.preview, self.save, self.copy):
+            row.addWidget(button)
+        outer.addWidget(head)
+        self.view = CodeView()
+        self.view.setReadOnly(True)
+        self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.view.setMinimumWidth(1)
+        outer.addWidget(self.view)
+        self.code = None
+        self.update_code(language, code)
+
+    def action(self, title: str, run) -> QPushButton:
+        button = QPushButton(title)
+        button.setObjectName("CodeAction")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda checked=False: run())
+        return button
+
+    def update_code(self, language: str, code: str) -> None:
+        if code == self.code and language == self.language:
+            return
+        self.language, self.code = language, code
+        self.name.setText(language or "코드")
+        self.preview.setVisible(language in {"html", "htm", "svg"} or (
+            not language and bool(re.match(r"\s*(<!doctype html|<html|<svg)", code, re.I))))
+        self.view.setPlainText(code)
+        self.view.ensurePolished()
+        font = QFont("Consolas")
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        font.setPixelSize(13)
+        lines = code.count("\n") + 1
+        self.view.setFixedHeight(min(380, lines * (QFontMetrics(font).lineSpacing() + 1) + 34))
+
+    def copy_code(self) -> None:
+        QApplication.clipboard().setText(self.code)
+        self.copy.setText("복사됨")
+        QTimer.singleShot(1500, self.copy, lambda: self.copy.setText("복사"))
+
+    def open_preview(self) -> None:
+        host = self.window()
+        if hasattr(host, "show_artifact_preview"):
+            host.show_artifact_preview(self.language, self.code, "preview")
+
+
+class RichMessageLabel(QWidget):
+    """마크다운 본문. 글은 QLabel, 코드 블록은 따로 스크롤되는 CodeBlock 으로 그린다."""
     def __init__(self, text: str = "", parent=None, on_accent: bool = False):
         super().__init__(parent)
         self.on_accent = on_accent
-        self.setWordWrap(True)
-        self.setTextFormat(Qt.TextFormat.RichText)
-        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        self.setOpenExternalLinks(False)
-        self.linkActivated.connect(self._handle_link)
-        self._blocks: list[tuple[str, str]] = []
         self.raw_text = ""
-        self.setObjectName("Message")
+        self.flags = Qt.TextInteractionFlag.TextBrowserInteraction
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(10)
+        self.parts: list[QWidget] = []
         self.setText(text)
+
+    def setTextInteractionFlags(self, flags) -> None:
+        self.flags = flags
 
     def setText(self, text: str) -> None:
         self.raw_text = str(text or "")
-        self._blocks = []
+        if self.on_accent:  # 내가 쓴 글은 마크다운으로 해석하지 않고 그대로 보여 준다
+            self.show_parts([("plain", "", breakable(self.raw_text))])
+            return
         parser = MarkdownIt("gfm-like", {"html": False, "linkify": True, "breaks": True})
         tasklists_plugin(parser)
+        parser.renderer.rules["text"] = lambda tokens, idx, *_: html.escape(breakable(tokens[idx].content))
+        parser.renderer.rules["code_inline"] = lambda tokens, idx, *_: (
+            f"<code>{html.escape(breakable(tokens[idx].content))}</code>")
+        parser.renderer.rules["fence"] = lambda tokens, idx, *_: (
+            f'<pre style="white-space:pre-wrap;">{html.escape(breakable(tokens[idx].content))}</pre>')
+        env: dict = {}
+        segments, pending = [], []
 
-        def render_fence(tokens, idx, options, env):
-            token = tokens[idx]
-            language = (token.info or "").strip().split(maxsplit=1)[0].lower() if token.info else ""
-            code = token.content.rstrip("\n")
-            index = len(self._blocks)
-            self._blocks.append((language or "코드", code))
-            is_previewable = language in {"html", "htm", "svg"} or (
-                not language and bool(re.match(r"\s*(<!doctype html|<html|<svg)", code, re.I))
-            )
-            preview_link = f'<a href="preview:{index}" style="color:@accent;text-decoration:none;">미리보기</a>' if is_previewable else ""
-            return (
-                '<table width="100%" cellspacing="0" cellpadding="0" border="0" '
-                'bgcolor="@surface2" style="background:@surface2;margin:10px 0;">'
-                '<tr><td width="100%" style="padding:8px 12px 4px 12px;">'
-                f'<span style="color:@muted;font-size:small;">{html.escape(language or "코드")}</span></td>'
-                '<td align="right" style="padding:8px 12px 4px 12px;">'
-                f'<a href="save:{index}" style="color:@accent;text-decoration:none;">저장</a>&nbsp;&nbsp;'
-                f'{preview_link}&nbsp;&nbsp;'
-                f'<a href="copy:{index}" style="color:@accent;text-decoration:none;">복사</a>'
-                '</td></tr><tr><td colspan="2" style="padding:5px 14px 12px 14px;">'
-                f'<pre style="white-space:pre;font-family:Consolas,monospace;font-size:9pt;margin:0;">'
-                f'{html.escape(code)}</pre></td></tr></table>'
-            )
+        def flush() -> None:
+            if pending:
+                segments.append(("html", "", parser.renderer.render(list(pending), parser.options, env)))
+                pending.clear()
 
-        parser.renderer.rules["fence"] = render_fence
-        rendered = parser.render(self.raw_text)
-        colors = PALETTES.get("dark", PALETTES["dark"])
-        # Inherit the active Qt theme rather than hard-coding dark-mode colors.
-        palette = self.palette()
-        text_color = "#ffffff" if self.on_accent else palette.color(QPalette.ColorRole.Text).name()
-        base_color = palette.color(QPalette.ColorRole.Base).name()
-        mid_color = palette.color(QPalette.ColorRole.Mid).name()
-        accent_color = palette.color(QPalette.ColorRole.Highlight).name()
-        rendered = (rendered.replace("@accent", accent_color)
-                    .replace("@border", mid_color)
-                    .replace("@surface2", PALETTES["dark" if QColor(palette.color(QPalette.ColorRole.Text)).lightness() > 128 else "light"]["surface"])
-                    .replace("@muted", palette.color(QPalette.ColorRole.PlaceholderText).name()))
+        for token in parser.parse(self.raw_text, env):
+            if token.type == "fence" and token.level == 0:
+                flush()
+                info = (token.info or "").strip().split()
+                segments.append(("code", info[0].lower() if info else "", token.content.rstrip("\n")))
+            else:
+                pending.append(token)
+        flush()
+        self.show_parts(segments)
+
+    def show_parts(self, segments) -> None:
+        """스트리밍 중에도 깜빡이지 않게 같은 종류의 조각은 다시 만들지 않는다."""
+        for index, (kind, language, content) in enumerate(segments):
+            part = self.parts[index] if index < len(self.parts) else None
+            if part is None or part.property("kind") != kind:
+                while len(self.parts) > index:
+                    old = self.parts.pop()
+                    old.hide()
+                    old.deleteLater()
+                part = CodeBlock(language, content) if kind == "code" else self.text_label(kind)
+                part.setProperty("kind", kind)
+                self.parts.append(part)
+                self.body.addWidget(part)
+            if kind == "code":
+                part.update_code(language, content)
+            elif kind == "html":
+                part.setText(self.styled(content))
+            else:
+                part.setText(content)
+        while len(self.parts) > len(segments):
+            old = self.parts.pop()
+            old.hide()
+            old.deleteLater()
+
+    def text_label(self, kind: str) -> QLabel:
+        label = QLabel()
+        label.setObjectName("Message")
+        label.setWordWrap(True)
+        label.setMinimumWidth(1)  # 긴 내용이 대화 영역 전체를 넓히지 않게
+        label.setTextFormat(Qt.TextFormat.PlainText if kind == "plain" else Qt.TextFormat.RichText)
+        label.setTextInteractionFlags(self.flags)
+        label.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url))
+                                    if QUrl(url).scheme().lower() in {"http", "https", "mailto"} else None)
+        return label
+
+    def styled(self, rendered: str) -> str:
+        light = QColor(self.palette().color(QPalette.ColorRole.Text)).lightness() <= 128
+        c = PALETTES["light" if light else "dark"]
+        rendered = (rendered
+                    .replace("<table>", f'<table width="100%" border="1" cellspacing="0" cellpadding="8" '
+                             f'style="border-collapse:collapse;border-style:solid;border-color:{c["border"]};margin-bottom:10px;">')
+                    .replace("<th>", f'<th align="left" bgcolor="{c["surface2"]}">')
+                    .replace('<th style="', f'<th bgcolor="{c["surface2"]}" style="')
+                    .replace("<blockquote>", f'<table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:10px;">'
+                             f'<tr><td width="3" bgcolor="{c["accent"]}"></td><td bgcolor="{c["surface"]}" '
+                             f'style="padding:8px 14px 0 14px;color:{c["muted"]};">')
+                    .replace("</blockquote>", "</td></tr></table>"))
         stylesheet = f"""
-        body {{ color:{text_color}; font-family:'Pretendard','Malgun Gothic',sans-serif; font-size:15px; }}
-        p {{ margin:0 0 10px 0; line-height:145%; }}
-        h1,h2,h3,h4,h5,h6 {{ margin:15px 0 7px 0; font-weight:650; }}
-        h1 {{ font-size:1.4em; }} h2 {{ font-size:1.22em; border-bottom:1px solid {mid_color}; padding-bottom:4px; }}
-        h3 {{ font-size:1.08em; }}
-        ul,ol {{ margin:0 0 10px 0; padding-left:24px; }}
+        p {{ margin:0 0 10px 0; line-height:150%; }}
+        h1,h2,h3,h4,h5,h6 {{ margin:16px 0 8px 0; font-weight:650; }}
+        h1 {{ font-size:x-large; }} h2 {{ font-size:large; }} h3,h4 {{ font-size:medium; }}
+        ul,ol {{ margin-top:0; margin-bottom:10px; }}
         li {{ margin:4px 0; line-height:145%; }}
-        blockquote {{ margin:0 0 10px 0; padding:7px 13px; border-left:3px solid {accent_color}; background:{base_color}; }}
-        hr {{ border:0; border-top:1px solid {mid_color}; }}
-        a {{ color:{accent_color}; text-decoration:none; }}
-        code {{ background:{base_color}; font-family:Consolas,monospace; font-size:14px; }}
-        table {{ border-collapse:collapse; }}
-        th,td {{ padding:7px 10px; border-color:{mid_color}; }}
-        th {{ background:{base_color}; font-weight:600; }}
+        a {{ color:{c["accent"]}; }}
+        code {{ background-color:{c["surface2"]}; font-family:Consolas,monospace; }}
+        pre {{ background-color:{c["surface"]}; font-family:Consolas,monospace; }}
         """
-        super().setText(f'<style>{stylesheet}</style><div>{rendered}</div>')
+        rendered = rendered.strip()
+        if rendered.endswith("</p>"):  # 마지막 문단 아래 빈 여백 제거
+            head, _, tail = rendered.rpartition("<p>")
+            rendered = f'{head}<p style="margin-bottom:0;">{tail}'
+        return f"<style>{stylesheet}</style><div>{rendered}</div>"
 
-    def _handle_link(self, url: str) -> None:
-        parsed = QUrl(url)
-        action = parsed.scheme().lower()
-        raw_index = parsed.path()
-        if action in {"http", "https", "mailto"}:
-            QDesktopServices.openUrl(parsed)
-            return
-        if not raw_index.isdigit():
-            return
-        index = int(raw_index)
-        if not 0 <= index < len(self._blocks):
-            return
-        language, code = self._blocks[index]
-        if action == "copy":
-            QApplication.clipboard().setText(code)
-        elif action == "preview":
-            host = self.window()
-            if hasattr(host, "show_artifact_preview"):
-                host.show_artifact_preview(language, code, "preview")
-        elif action == "save":
-            extension_map = {"javascript":"js", "typescript":"ts", "python":"py", "markdown":"md",
-                             "html":"html", "htm":"html", "svg":"svg", "bash":"sh", "shell":"sh"}
-            extension = extension_map.get(language, language if re.fullmatch(r"[a-z0-9]{1,5}", language) else "txt")
-            path, _ = QFileDialog.getSaveFileName(self, "코드 저장", f"code.{extension}", "모든 파일 (*)")
-            if path:
-                try:
-                    Path(path).write_text(code, encoding="utf-8")
-                except OSError as exc:
-                    QMessageBox.warning(self, "저장 실패", str(exc))
 
 class FadingHistoryDelegate(QStyledItemDelegate):
     """긴 대화 제목의 끝부분을 자연스럽게 페이드아웃한다."""
@@ -976,33 +1080,29 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(12, 12, 12, 12)
         outer.setSpacing(10)
         header = QHBoxLayout()
-        self.artifact_title = QLabel("미리보기")
-        self.artifact_title.setObjectName("PageTitle")
+        header.setSpacing(2)
+        self.artifact_title = QLabel("HTML")
+        self.artifact_title.setObjectName("Muted")
         header.addWidget(self.artifact_title, 1)
-        self.artifact_preview_button = QPushButton("미리보기")
-        self.artifact_preview_button.setObjectName("Chip")
-        self.artifact_preview_button.setCheckable(True)
-        self.artifact_preview_button.clicked.connect(lambda: self._set_artifact_mode("preview"))
-        header.addWidget(self.artifact_preview_button)
-        self.artifact_code_button = QPushButton("코드")
-        self.artifact_code_button.setObjectName("Chip")
-        self.artifact_code_button.setCheckable(True)
-        self.artifact_code_button.clicked.connect(lambda: self._set_artifact_mode("code"))
-        header.addWidget(self.artifact_code_button)
-        copy_button = QPushButton("복사")
-        copy_button.setObjectName("Quiet")
-        copy_button.clicked.connect(self._copy_artifact)
-        header.addWidget(copy_button)
-        save_button = QPushButton("저장")
-        save_button.setObjectName("Quiet")
-        save_button.clicked.connect(self._save_artifact)
-        header.addWidget(save_button)
-        close_button = QPushButton("✕")
-        close_button.setObjectName("Quiet")
-        close_button.setFixedSize(32, 32)
-        close_button.setToolTip("미리보기 닫기")
-        close_button.clicked.connect(self.artifact_dock.hide)
-        header.addWidget(close_button)
+
+        def tool(title: str, run, checkable: bool = False) -> QPushButton:
+            button = QPushButton(title)
+            button.setObjectName("Chip" if checkable else "CodeAction")
+            button.setCheckable(checkable)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False: run())
+            button.ensurePolished()
+            button.setFixedWidth(button.fontMetrics().horizontalAdvance(title) + 24)
+            header.addWidget(button)
+            return button
+
+        self.artifact_preview_button = tool("미리보기", lambda: self._set_artifact_mode("preview"), True)
+        self.artifact_code_button = tool("코드", lambda: self._set_artifact_mode("code"), True)
+        header.addSpacing(8)
+        tool("↻", lambda: self.show_artifact_preview(self._artifact_language, self._artifact_source)).setToolTip("새로고침")
+        tool("복사", self._copy_artifact)
+        tool("저장", self._save_artifact)
+        tool("✕", self.artifact_dock.hide).setToolTip("미리보기 닫기")
         outer.addLayout(header)
         self.artifact_stack = QStackedWidget()
         # QTextBrowser 대신 Chromium 기반 엔진으로 실제 HTML/CSS/JavaScript 렌더링
@@ -1014,7 +1114,11 @@ class MainWindow(QMainWindow):
         self.artifact_stack.addWidget(self.artifact_browser)
         self.artifact_stack.addWidget(self.artifact_code)
         outer.addWidget(self.artifact_stack, 1)
-        self.artifact_dock.setWidget(panel)
+        holder = QWidget()
+        holder_layout = QVBoxLayout(holder)
+        holder_layout.setContentsMargins(4, 10, 10, 10)
+        holder_layout.addWidget(panel)
+        self.artifact_dock.setWidget(holder)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.artifact_dock)
         self.artifact_dock.hide()
         self._artifact_source = ""
@@ -1028,7 +1132,7 @@ class MainWindow(QMainWindow):
     def show_artifact_preview(self, language: str, code: str, mode: str = "preview") -> None:
         self._artifact_language = language or "html"
         self._artifact_source = code
-        self.artifact_title.setText("미리보기")
+        self.artifact_title.setText((language or "html").upper())
         self.artifact_code.setPlainText(code)
         safe = code
         language = (self._artifact_language or "").lower()
@@ -1044,8 +1148,11 @@ class MainWindow(QMainWindow):
             safe = "<pre>" + html.escape(safe) + "</pre>"
         self.artifact_browser.setHtml(safe, QUrl("https://preview.local/"))
         self._set_artifact_mode(mode)
+        opening = not self.artifact_dock.isVisible()
         self.artifact_dock.show()
         self.artifact_dock.raise_()
+        if opening:  # 웹처럼 창 너비의 45% 정도
+            self.resizeDocks([self.artifact_dock], [max(340, min(640, int(self.width() * 0.45), self.width() - 720))], Qt.Orientation.Horizontal)
 
     def _copy_artifact(self) -> None:
         QApplication.clipboard().setText(self._artifact_source)
@@ -3382,9 +3489,12 @@ class MainWindow(QMainWindow):
             longest = max((metrics.horizontalAdvance(line) for line in text.split("\n")), default=0)
             if attachments:
                 longest = max(longest, *(metrics.horizontalAdvance(f"📎 {name}") for name in attachments))
-            frame.setFixedWidth(min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
+            wanted = max(48, min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
+            frame.setMaximumWidth(wanted)
+            frame.setMinimumWidth(min(wanted, 240))  # 창이 좁아지면 줄어든다
+            frame.setMinimumHeight(42)  # 낮으면 Qt 가 둥근 모서리를 그리지 않는다
             row_layout.addStretch(1)
-            row_layout.addWidget(frame)
+            row_layout.addWidget(frame, 1000)
             self.user_count += 1
         else:
             frame_layout.setContentsMargins(2, 2, 2, 2)
