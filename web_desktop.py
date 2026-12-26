@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -65,6 +66,23 @@ class AppAPI(DesktopAPI):
     def settings_info(self):
         return {"data_path": str(DATA), "workspace_path": str(DATA / "workspace")}
 
+    def choose_project_folder(self):
+        if self._window is None:
+            return {"error": "앱 창을 찾을 수 없습니다."}
+        try:
+            selected = self._window.create_file_dialog(webview.FOLDER_DIALOG, allow_multiple=False)
+            if not selected:
+                return {"cancelled": True}
+            return self.import_project_folder(selected[0])
+        except Exception as exc:
+            return {"error": f"폴더를 선택하지 못했습니다: {exc}"}
+
+    def reset_data(self):
+        with self._update_lock:
+            if self._update_state.get("running"):
+                return {"error": "업데이트 중에는 데이터를 초기화할 수 없습니다."}
+        return super().reset_data()
+
     def current_build(self):
         return web_updater.current_build()
 
@@ -98,6 +116,13 @@ class AppAPI(DesktopAPI):
 
 def main():
     unblock_own_files()
+    reset_marker = DATA / ".reset-webview-on-next-start"
+    if reset_marker.is_file():
+        try:
+            shutil.rmtree(DATA / "webview", ignore_errors=True)
+            reset_marker.unlink(missing_ok=True)
+        except OSError:
+            pass
     api = AppAPI()
     ui = Path(__file__).resolve().parent / "webui" / "index.html"
     if not ui.is_file():

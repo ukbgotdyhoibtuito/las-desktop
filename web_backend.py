@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import shutil
 import threading
 import time
 import urllib.error
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import web_engine as engine
 import web_imagegen as imagegen
-from web_agent import AgentRunner
+from web_agent import AgentRunner, SKIP_DIRECTORIES, TEXT_EXTENSIONS, WORKSPACE
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable(["table", "strikethrough"])
 
@@ -179,6 +180,7 @@ class DesktopAPI:
         hardware = engine.detect_hardware()
         return {
             "hardware": hardware,
+            "model_budget_gb": engine.model_budget_gb(hardware),
             "models": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
                        for p in engine.list_local_models()],
             "projectors": [{"name": p.name, "path": str(p)} for p in engine.list_local_projectors()],
@@ -475,12 +477,192 @@ class DesktopAPI:
         threading.Thread(target=work, daemon=True, name="image-generation").start()
         return {"job_id": job["id"]}
 
+    def _library_roots(self):
+        return (engine.DATA / "outputs", engine.DATA / "attachments", WORKSPACE)
+
+    def _library_path(self, raw_path):
+        candidate = Path(str(raw_path or "")).resolve()
+        for root in self._library_roots():
+            root = root.resolve()
+            if candidate != root and root not in candidate.parents:
+                continue
+            if candidate.is_file():
+                return candidate
+        raise ValueError("라이브러리 내부 파일만 열 수 있습니다.")
+
     def list_library(self):
-        folder = engine.DATA / "outputs"
-        folder.mkdir(parents=True, exist_ok=True)
-        return {"items": [{"name": p.name, "path": str(p), "size": p.stat().st_size}
-                          for p in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
-                          if p.is_file()]}
+        image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+        paths = []
+        for folder in self._library_roots()[:2]:
+            folder.mkdir(parents=True, exist_ok=True)
+            paths.extend(p for p in folder.iterdir() if p.is_file() and not p.is_symlink())
+        if WORKSPACE.is_dir():
+            count = 0
+            for current, dirs, names in os.walk(WORKSPACE):
+                dirs[:] = [name for name in dirs if name not in SKIP_DIRECTORIES and not name.startswith(".")]
+                for name in names:
+                    path = Path(current) / name
+                    if path.is_file() and not path.is_symlink():
+                        paths.append(path)
+                        count += 1
+                        if count >= 500:
+                            dirs[:] = []
+                            break
+        unique = {str(p.resolve()): p for p in paths}
+        items = []
+        for path in unique.values():
+            try:
+                suffix = path.suffix.lower()
+                kind = "image" if suffix in image_suffixes else ("web" if suffix in {".html", ".htm"} else "doc")
+                stat = path.stat()
+                items.append({"name": path.name, "path": str(path.resolve()), "size": stat.st_size,
+                              "modified": stat.st_mtime, "kind": kind})
+            except OSError:
+                continue
+        items.sort(key=lambda item: item["modified"], reverse=True)
+        return {"items": items[:500]}
+
+    def preview_library_file(self, raw_path):
+        path = self._library_path(raw_path)
+        if path.suffix.lower() not in TEXT_EXTENSIONS:
+            return {"text": "", "message": "이 파일 형식은 텍스트 미리보기를 지원하지 않습니다."}
+        if path.stat().st_size > 256 * 1024:
+            return {"text": "", "message": "파일이 커서 미리보기를 생략했습니다. (256KB 초과)"}
+        try:
+            return {"text": path.read_text(encoding="utf-8", errors="replace"), "message": ""}
+        except OSError as exc:
+            return {"text": "", "message": f"열 수 없습니다: {exc}"}
+
+    def get_library_image(self, raw_path):
+        path = self._library_path(raw_path)
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if not mime.startswith("image/") or path.stat().st_size > 25 * 1024 * 1024:
+            return ""
+        return "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+    def open_library_item(self, raw_path, folder=False):
+        path = self._library_path(raw_path)
+        target = path.parent if folder else path
+        try:
+            if os.name == "nt":
+                os.startfile(str(target))
+            else:
+                import webbrowser
+                webbrowser.open(target.as_uri())
+            return {"ok": True}
+        except Exception as exc:
+            return {"error": f"파일을 열지 못했습니다: {exc}"}
+
+    def import_project_folder(self, source_text):
+        source = Path(str(source_text or "")).resolve()
+        if not source.is_dir():
+            return {"error": "가져올 프로젝트 폴더를 찾을 수 없습니다."}
+        ignored = {".git", "node_modules", ".venv", "__pycache__", "dist", "build", ".next", ".cache"}
+        files, total_bytes = [], 0
+        for item in source.rglob("*"):
+            relative = item.relative_to(source)
+            if item.is_symlink() or any(part in ignored for part in relative.parts):
+                continue
+            if item.is_file():
+                total_bytes += item.stat().st_size
+                files.append((item, relative))
+                if len(files) > 5000 or total_bytes > 512 * 1024 * 1024:
+                    return {"error": "프로젝트가 너무 큽니다. 최대 5,000개 파일, 전체 512MB까지 가져올 수 있습니다."}
+        safe_name = "".join(char if char.isalnum() or char in "._- " else "_" for char in source.name).strip().replace(" ", "_") or "project"
+        WORKSPACE.mkdir(parents=True, exist_ok=True)
+        destination = WORKSPACE / safe_name
+        if destination.exists():
+            destination = WORKSPACE / f"{safe_name}_{time.strftime('%Y%m%d_%H%M%S')}"
+        try:
+            destination.mkdir(parents=True, exist_ok=False)
+            for original, relative in files:
+                target = destination / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(original, target)
+            return {"ok": True, "count": len(files), "name": destination.name}
+        except Exception as exc:
+            shutil.rmtree(destination, ignore_errors=True)
+            return {"error": f"프로젝트를 가져오지 못했습니다: {exc}"}
+
+    def run_benchmark(self):
+        if not self.engine.is_running():
+            return {"error": "모델을 먼저 실행해 주세요."}
+        job = self._new_job("benchmark")
+        def work():
+            payload = {"model": engine.API_MODEL, "temperature": 0, "max_tokens": 96, "stream": False,
+                       "messages": [{"role": "user", "content": "로컬 AI의 장점을 세 문장으로 설명해 줘."}]}
+            request = urllib.request.Request(engine.API_BASE + "/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+            started = time.perf_counter()
+            try:
+                with engine.LOCAL_OPENER.open(request, timeout=300) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+                elapsed = time.perf_counter() - started
+                timings = result.get("timings") or {}
+                tokens = (result.get("usage") or {}).get("completion_tokens") or 0
+                speed = timings.get("predicted_per_second") or (tokens / elapsed if tokens and elapsed else None)
+                self._finish(job, {"generation_tps": round(speed, 1) if speed else None,
+                    "prompt_tps": round(timings["prompt_per_second"], 1) if timings.get("prompt_per_second") else None,
+                    "elapsed_s": round(elapsed, 2), "tokens": tokens, "backend": self.engine.backend.upper()})
+            except Exception as exc:
+                self._finish(job, error=str(exc))
+        threading.Thread(target=work, daemon=True, name="model-benchmark").start()
+        return {"job_id": job["id"]}
+
+    def reset_data(self):
+        with self._lock:
+            if any(not job.get("done") for job in self._jobs.values()):
+                return {"error": "백그라운드 작업이 실행 중입니다. 작업을 마친 뒤 다시 초기화해 주세요."}
+            self._jobs.clear()
+        try:
+            self.engine.stop()
+            with self._db_lock:
+                self.db.close()
+                engine.DATA.mkdir(parents=True, exist_ok=True)
+                for child in engine.DATA.iterdir():
+                    if child.name == "webview":
+                        continue
+                    if child.is_dir() and not child.is_symlink():
+                        shutil.rmtree(child)
+                    else:
+                        child.unlink()
+                (engine.DATA / ".reset-webview-on-next-start").write_text("1", encoding="utf-8")
+                engine.prepare_storage()
+                self.db = sqlite3.connect(engine.DATA / "studio.sqlite3", check_same_thread=False)
+                self.db.row_factory = sqlite3.Row
+                self.db.execute("PRAGMA foreign_keys=ON")
+                self.db.execute("PRAGMA journal_mode=DELETE")
+                self.db.executescript("""
+                    CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,title TEXT NOT NULL,model TEXT NOT NULL DEFAULT '',created REAL NOT NULL,updated REAL NOT NULL);
+                    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL);
+                    CREATE INDEX IF NOT EXISTS ix_messages_chat ON messages(chat_id,id);
+                    CREATE TABLE IF NOT EXISTS message_attachments(id INTEGER PRIMARY KEY,message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,file_path TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+                """)
+                self.db.commit()
+                self._settings_path = engine.DATA / "settings.json"
+                self.settings = self._load_settings()
+            return {"ok": True}
+        except Exception as exc:
+            try:
+                engine.prepare_storage()
+                with self._db_lock:
+                    self.db = sqlite3.connect(engine.DATA / "studio.sqlite3", check_same_thread=False)
+                    self.db.row_factory = sqlite3.Row
+                    self.db.execute("PRAGMA foreign_keys=ON")
+                    self.db.executescript("""
+                        CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,title TEXT NOT NULL,model TEXT NOT NULL DEFAULT '',created REAL NOT NULL,updated REAL NOT NULL);
+                        CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL);
+                        CREATE INDEX IF NOT EXISTS ix_messages_chat ON messages(chat_id,id);
+                        CREATE TABLE IF NOT EXISTS message_attachments(id INTEGER PRIMARY KEY,message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,file_path TEXT NOT NULL);
+                        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+                    """)
+                    self.db.commit()
+                    self._settings_path = engine.DATA / "settings.json"
+                    self.settings = self._load_settings()
+            except Exception:
+                pass
+            return {"error": f"초기화에 실패했습니다: {exc}"}
 
     def get_attachment_image(self, raw_path):
         import mimetypes

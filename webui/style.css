@@ -742,3 +742,22 @@ body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}
 #agentStatus{width:100%;max-width:760px;margin:0 auto;padding:4px 16px}
 #page-agent .comp textarea{flex:1;width:auto;min-width:0;margin:0;background:none;border:0;resize:none}
 #page-agent .circ{flex:none}
+
+/* Web UI 기능 패리티: 라이브러리 미리보기와 데이터 초기화 */
+.qt-library-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,2fr);gap:14px;align-items:start}
+.qt-library-preview{position:sticky;top:12px;min-height:180px;padding:14px;border:1px solid var(--ln);border-radius:14px;background:var(--card);overflow-wrap:anywhere}
+.qt-library-preview img{display:block;max-width:100%;max-height:360px;object-fit:contain;margin:0 auto 12px;border-radius:10px}
+.qt-library-preview pre{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,Consolas,monospace}
+.qt-library-item{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:10px;text-align:left;border:1px solid var(--ln);border-radius:12px;background:var(--card);color:var(--tx);cursor:pointer}
+.qt-library-item.selected{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 8%,var(--card))}
+.qt-library-item img{width:100%;height:118px;object-fit:cover;background:var(--bg)}
+.qt-library-item .file-icon{height:118px;display:grid;place-items:center;font-size:34px;color:var(--sub);background:var(--bg);border-radius:10px}
+.qt-library-item span{overflow-wrap:anywhere;font-size:13px}
+.qt-library-item small{color:var(--sub)}
+#libraryGrid.list{display:flex;flex-direction:column;gap:5px}
+#libraryGrid.list .qt-library-item{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;padding:7px 10px}
+#libraryGrid.list .qt-library-item img,#libraryGrid.list .qt-library-item .file-icon{width:48px;height:42px;object-fit:cover}
+#libraryGrid.list .qt-library-item small{white-space:nowrap}
+.settings-danger{margin-top:28px;padding-top:18px;border-top:1px solid var(--ln)}
+.danger{border:0;border-radius:10px;padding:8px 13px;background:#a93434;color:#fff;cursor:pointer}
+@media(max-width:800px){.qt-library-layout{grid-template-columns:1fr}.qt-library-preview{position:static}.qt-page{padding:18px 14px 28px}}
