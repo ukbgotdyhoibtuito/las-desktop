@@ -2529,7 +2529,7 @@ class MainWindow(QMainWindow):
             self.projector_box.blockSignals(False)
         if not local_models:
             self.status.setText("○ 모델 미설치")
-            self.engine_text.setText("Hugging Face에서 GGUF 모델을 다운로드하세요.")
+            self.engine_text.clear()
         elif self.engine.is_running():
             self.status.setText(f"● {self.engine.backend.upper()} 엔진 실행 중")
         else:
@@ -2569,9 +2569,9 @@ class MainWindow(QMainWindow):
     def image_card_clicked(self, entry: dict, saved: str) -> None:
         self.navigate("image")
         if saved:
-            self.img_model.setCurrentIndex(max(0, self.img_model.findData(saved)))
-        else:
-            self.image_model_download(entry["repo"])
+            index = self.img_model.findData(saved)
+            if index >= 0:
+                self.img_model.setCurrentIndex(index)
 
     def rebuild_model_cards(self) -> None:
         while self.card_grid.count():
