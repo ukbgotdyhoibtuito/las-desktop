@@ -1,4 +1,4 @@
-name: Windows Web UI desktop package
+name: Local AI Studio Web UI desktop package
 
 on:
   workflow_dispatch:
@@ -47,20 +47,20 @@ jobs:
           python -m py_compile web_desktop.py web_backend.py web_agent.py engine_core.py web_imagegen.py web_updater.py
           node --check webui/app.js
       - name: Build Web UI desktop application
-        run: pyinstaller --noconfirm --clean --windowed --onedir --name "Web UI" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
+        run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio Web UI" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
       - name: Bundle runtimes
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          ./scripts/prepare-engine.ps1 -DestinationRoot "dist/Web UI/runtime/llama"
-          ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Web UI/runtime/sd"
-          New-Item -ItemType Directory -Force "dist/Web UI/data" | Out-Null
-          Copy-Item README.md "dist/Web UI/README.md"
-          Set-Content -Path "dist/Web UI/build.txt" -Value "${{ github.run_number }}"
+          ./scripts/prepare-engine.ps1 -DestinationRoot "dist/Local AI Studio Web UI/runtime/llama"
+          ./scripts/prepare-sd.ps1 -DestinationRoot "dist/Local AI Studio Web UI/runtime/sd"
+          New-Item -ItemType Directory -Force "dist/Local AI Studio Web UI/data" | Out-Null
+          Copy-Item README.md "dist/Local AI Studio Web UI/README.md"
+          Set-Content -Path "dist/Local AI Studio Web UI/build.txt" -Value "${{ github.run_number }}"
       - name: Create Web UI ZIP
         shell: pwsh
-        run: Compress-Archive -Path "dist/Web UI/*" -DestinationPath "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" -CompressionLevel Optimal
+        run: Compress-Archive -Path "dist/Local AI Studio Web UI/*" -DestinationPath "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         with:
           name: Local-AI-Studio-WebUI-Preview-Windows-x64
@@ -70,4 +70,4 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "web-build-${{ github.run_number }}" "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" --target "${{ github.sha }}" --title "Web UI Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest=false
+        run: gh release create "web-build-${{ github.run_number }}" "Local-AI-Studio-WebUI-Preview-Windows-x64.zip" --target "${{ github.sha }}" --title "Web UI Local AI Studio Web UI Build ${{ github.run_number }}" --notes "${{ github.sha }}" --latest=false
