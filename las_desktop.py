@@ -2126,16 +2126,16 @@ class MainWindow(QMainWindow):
         download_page = QWidget()
         download_layout = QVBoxLayout(download_page)
         download_layout.setContentsMargins(0, 0, 0, 0)
-        get_card, get_box = self.card("Hugging Face에서 모델 찾기")
+        get_box = QVBoxLayout()
+        get_box.setSpacing(8)
         repo_row = QHBoxLayout()
         self.repo_input = QLineEdit()
-        self.repo_input.setPlaceholderText("모델 이름 검색 또는 Hugging Face 주소 붙여넣기")
-        self.repo_input.returnPressed.connect(self.search_models)
+        self.repo_input.setPlaceholderText("unsloth/Qwen3-1.7B-GGUF")
+        self.repo_input.returnPressed.connect(self.submit_model_add)
+        self.repo_input.textEdited.connect(lambda text: self.reset_model_add())
         repo_row.addWidget(self.repo_input, 1)
-        self.find_models_button = QPushButton("검색")
-        self.find_models_button.setObjectName("Primary")
-        self.find_models_button.clicked.connect(lambda checked=False: self.search_models())
-        repo_row.addWidget(self.find_models_button)
+        self.find_models_button = QPushButton(download_page)  # 검색 중 상태 보관용(숨김)
+        self.find_models_button.hide()
         get_box.addLayout(repo_row)
         self.search_results = QListWidget()
         self.search_results.setMaximumHeight(190)
@@ -2144,18 +2144,15 @@ class MainWindow(QMainWindow):
         get_box.addWidget(self.search_results)
         self.repo_label = QLabel("")
         self.repo_label.setObjectName("Muted")
+        self.repo_label.hide()
         get_box.addWidget(self.repo_label)
         file_row = QHBoxLayout()
         self.remote_files = QComboBox()
-        self.remote_files.setMinimumWidth(300)
+        self.remote_files.setMinimumWidth(200)
+        self.remote_files.hide()
         file_row.addWidget(self.remote_files, 1)
-        self.download_button = QPushButton("다운로드")
-        self.download_button.setObjectName("Primary")
-        self.download_button.clicked.connect(self.download_model)
-        file_row.addWidget(self.download_button)
         get_box.addLayout(file_row)
-        download_layout.addWidget(get_card)
-        download_layout.addStretch(1)
+        download_layout.addLayout(get_box)
         self.model_add_overlay = QWidget(self.centralWidget())
         self.model_add_overlay.setObjectName("Overlay")
         self.model_add_overlay.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -2167,51 +2164,45 @@ class MainWindow(QMainWindow):
         dialog_column.addStretch(1)
         dialog = QFrame()
         dialog.setObjectName("Dialog")
-        dialog.setMinimumSize(560, 400)
-        dialog.setMaximumSize(760, 600)
-        dialog_column.addWidget(dialog, 100)
+        dialog.setFixedWidth(440)
+        dialog_column.addWidget(dialog)
         dialog_column.addStretch(1)
         overlay_layout.addStretch(1)
-        overlay_layout.addLayout(dialog_column, 100)
+        overlay_layout.addLayout(dialog_column)
         overlay_layout.addStretch(1)
 
-        dialog_layout = QVBoxLayout(dialog)
-        dialog_layout.setContentsMargins(1, 1, 1, 1)
-        dialog_layout.setSpacing(0)
-        dialog_head = QFrame()
-        dialog_head.setObjectName("DialogHead")
-        dialog_head.setFixedHeight(58)
-        dialog_head_row = QHBoxLayout(dialog_head)
-        dialog_head_row.setContentsMargins(20, 0, 14, 0)
-        dialog_title = QLabel("모델 추가")
-        dialog_title.setObjectName("DialogTitle")
-        dialog_head_row.addWidget(dialog_title)
-        dialog_head_row.addStretch(1)
-        dialog_close = QPushButton("✕")
-        dialog_close.setObjectName("Close")
-        dialog_close.clicked.connect(self.close_model_add_dialog)
-        dialog_head_row.addWidget(dialog_close)
-        dialog_layout.addWidget(dialog_head)
-
-        dialog_body = QWidget()
-        dialog_body_layout = QVBoxLayout(dialog_body)
-        dialog_body_layout.setContentsMargins(20, 16, 20, 18)
+        dialog_body_layout = QVBoxLayout(dialog)
+        dialog_body_layout.setContentsMargins(22, 20, 22, 18)
         dialog_body_layout.setSpacing(10)
-        description = QLabel("Hugging Face에서 대화용 GGUF 모델을 검색하거나 저장소 주소를 입력하세요.")
+        dialog_title = QLabel("모델 직접 추가")
+        dialog_title.setObjectName("DialogTitle")
+        dialog_body_layout.addWidget(dialog_title)
+        description = QLabel("Hugging Face의 대화용 GGUF 모델 주소나 이름을 입력하세요.")
         description.setObjectName("Muted")
         description.setWordWrap(True)
         dialog_body_layout.addWidget(description)
+        dialog_body_layout.addWidget(download_page)
         self.add_progress = QProgressBar()
         self.add_progress.setRange(0, 100)
         self.add_progress.setTextVisible(False)
         self.add_progress.hide()
         self.add_progress_text = QLabel("")
         self.add_progress_text.setObjectName("Muted")
+        self.add_progress_text.setWordWrap(True)
         self.add_progress_text.hide()
         dialog_body_layout.addWidget(self.add_progress)
         dialog_body_layout.addWidget(self.add_progress_text)
-        dialog_body_layout.addWidget(download_page, 1)
-        dialog_layout.addWidget(dialog_body, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        cancel = QPushButton("취소")
+        cancel.setObjectName("Quiet")
+        cancel.clicked.connect(lambda checked=False: self.close_model_add_dialog())
+        buttons.addWidget(cancel)
+        self.download_button = QPushButton("추가")
+        self.download_button.setObjectName("Primary")
+        self.download_button.clicked.connect(lambda checked=False: self.submit_model_add())
+        buttons.addWidget(self.download_button)
+        dialog_body_layout.addLayout(buttons)
 
         layout.addWidget(self.model_section_stack, 1)
         for button in page.findChildren(QPushButton):
@@ -2735,6 +2726,19 @@ class MainWindow(QMainWindow):
         self.show_progress_text(f"{entry['name']} 파일 정보를 확인하고 있어요…")
         self.fetch_model_catalog()
 
+    def submit_model_add(self) -> None:
+        """'추가' 버튼: 파일 목록이 있으면 받고, 없으면 먼저 찾는다."""
+        if self.remote_files.count() and not self.remote_files.isHidden():
+            self.download_model()
+        else:
+            self.search_models()
+
+    def reset_model_add(self) -> None:
+        self.current_repo = ""
+        self.remote_files.clear()
+        for widget in (self.remote_files, self.repo_label, self.search_results):
+            widget.hide()
+
     def search_models(self) -> None:
         text = self.repo_input.text().strip()
         if not text:
@@ -2775,6 +2779,9 @@ class MainWindow(QMainWindow):
     def fetch_model_catalog(self) -> None:
         repo = self.current_repo or self.repo_input.text().strip()
         self.repo_label.setText(f"선택한 모델: {repo}")
+        self.repo_label.show()
+        self.remote_files.clear()
+        self.remote_files.hide()
         if self.catalog_worker and self.catalog_worker.isRunning():
             return
         self.find_models_button.setEnabled(False)
@@ -2786,6 +2793,7 @@ class MainWindow(QMainWindow):
     def catalog_loaded(self, ok: bool, message: str, files: list) -> None:
         self.find_models_button.setEnabled(True)
         self.remote_files.clear()
+        self.remote_files.setVisible(ok and bool(files))
         budget = model_budget_gb(self.hardware) if self.hardware else None
         best_index = -1
         if ok:
@@ -2818,7 +2826,7 @@ class MainWindow(QMainWindow):
                     self.remote_files.setCurrentIndex(index)
                     self.download_model()
                     return
-            QMessageBox.information(self, "모델 다운로드", "알맞은 파일을 찾지 못했어요. 아래 '직접 받기'에서 파일을 골라 주세요.")
+            QMessageBox.information(self, "모델 다운로드", "알맞은 파일을 찾지 못했어요. '＋ 모델 추가'에서 파일을 골라 주세요.")
         elif not ok:
             QMessageBox.warning(self, "모델 목록", message)
 
