@@ -19,6 +19,7 @@ on:
       - "assets/fonts/**"
       - "scripts/prepare-engine.ps1"
       - "scripts/prepare-sd.ps1"
+      - "scripts/check_webui.mjs"
       - ".github/workflows/web-windows-package.yml"
 
 concurrency:
@@ -47,6 +48,7 @@ jobs:
         run: |
           python -m py_compile web_desktop.py web_backend.py web_agent.py web_engine.py web_imagegen.py web_updater.py
           node --check webui/app.js
+          node scripts/check_webui.mjs
       - name: Build Local AI Studio desktop application
         run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;webui/fonts" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py
       - name: Bundle runtimes and verify package layout

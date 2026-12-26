@@ -62,8 +62,8 @@
  <div class="lbt" id="libraryTabs"><button class="on" data-kind="all">모두</button><button data-kind="image">이미지</button><button data-kind="web">웹 문서</button><button data-kind="doc">문서 및 파일</button></div>
  <div class="library-layout"><div id="libraryGrid" class="lbg grid"></div><aside id="libraryPreview" class="qt-library-preview" hidden><div class="sub">항목을 선택하면 미리보기가 표시됩니다.</div></aside></div>
 </div></section>
-<section class="page" id="page-agent"><div id="agentMessages"></div><div class="composer-wrap"><div class="comp"><button class="chip" id="agentModeOff" title="일반 채팅으로 전환">에이전트 ✕</button><textarea id="agentPrompt" rows="1" placeholder="메시지를 입력하세요"></textarea><button class="circ" id="agentStop" title="중지">■</button><button class="circ" id="agentSend" title="전송">↑</button></div></div></section>
-<section class="page settings-overlay" id="page-settings">
+<section class="page" id="page-agent"><div id="agentMessages"></div><div id="agentStatus" class="agent-status" role="status" aria-live="polite"></div><div class="composer-wrap"><div class="comp"><button class="chip" id="agentModeOff" title="일반 채팅으로 전환">에이전트 ✕</button><textarea id="agentPrompt" rows="1" placeholder="메시지를 입력하세요"></textarea><button class="circ" id="agentStop" title="중지">■</button><button class="circ" id="agentSend" title="전송">↑</button></div></div></section>
+<section class="page settings-overlay" id="page-settings" hidden aria-hidden="true">
  <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <header class="settings-head"><h2 id="settingsTitle">설정</h2><span class="grow"></span><button class="btn ghost" id="closeSettings" aria-label="설정 닫기">✕</button></header>
   <div class="settings-body"><nav class="settings-rail" aria-label="설정 메뉴">
