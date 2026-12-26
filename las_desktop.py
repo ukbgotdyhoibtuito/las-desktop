@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPalette, QPen, QPixmap, QTextCursor,
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from markdown_it import MarkdownIt
@@ -1044,13 +1044,12 @@ class MainWindow(QMainWindow):
         top_row.setContentsMargins(0, 0, 0, 2)
         top_row.setSpacing(10)
         self.model_box = QComboBox()
-        self.model_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.model_box.setMaximumWidth(300)
         self.model_box.setFixedHeight(36)
         self.model_box.setObjectName("ModelSelector")
         self.model_box.setToolTip("대화 모델 바꾸기")
         self.model_box.setPlaceholderText("모델 선택")
         self.model_box.currentIndexChanged.connect(lambda index: self.set_model(self.model_box.currentData() or ""))
+        self.model_box.currentIndexChanged.connect(lambda index: self.fit_model_box())
         top_row.addWidget(self.model_box)
         self.status = StatusPill("○ 모델 미선택")
         self.status.hide()
@@ -1346,7 +1345,7 @@ class MainWindow(QMainWindow):
         shown = 0
         for index in range(self.lib_images.count()):
             item = self.lib_images.item(index)
-            visible = (not query or query in item.text().casefold()) and (
+            visible = (not query or query in item.text().split("\n")[0].casefold()) and (
                 not self.lib_kind or item.data(Qt.ItemDataRole.UserRole + 1) == self.lib_kind)
             item.setHidden(not visible)
             shown += visible
@@ -1384,6 +1383,37 @@ class MainWindow(QMainWindow):
             item.setSizeHint(QSize(184, 210) if grid else QSize(0, 58))
         self.lib_images.doItemsLayout()
 
+    def fit_model_box(self) -> None:
+        """웹처럼 선택한 모델명 길이에 맞춰 화살표가 이름 바로 옆에 오게 한다."""
+        self.model_box.ensurePolished()
+        text = self.model_box.currentText() or "모델 선택"
+        width = self.model_box.fontMetrics().horizontalAdvance(text) + 48
+        self.model_box.setFixedWidth(min(300, width))
+        self.model_box.view().setMinimumWidth(min(360, self.model_box.view().sizeHintForColumn(0) + 32))
+
+    def library_tile(self, pixmap: QPixmap) -> QPixmap:
+        """웹 라이브러리처럼 둥근 테두리의 정사각 타일을 만든다."""
+        tile = QPixmap(156, 156)
+        tile.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(tile)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        shape = QPainterPath()
+        shape.addRoundedRect(0.5, 0.5, 155, 155, 16, 16)
+        painter.fillPath(shape, QColor(128, 128, 128, 28))
+        if pixmap.isNull():
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon).pixmap(44, 44)
+            painter.drawPixmap(56, 56, icon)
+        else:
+            scaled = pixmap.scaled(156, 156, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                   Qt.TransformationMode.SmoothTransformation)
+            painter.setClipPath(shape)
+            painter.drawPixmap((156 - scaled.width()) // 2, (156 - scaled.height()) // 2, scaled)
+            painter.setClipping(False)
+        painter.setPen(QColor(128, 128, 128, 70))
+        painter.drawPath(shape)
+        painter.end()
+        return tile
+
     def refresh_library(self) -> None:
         image_suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
         self.lib_images.clear()
@@ -1408,25 +1438,13 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(path.name)
             item.setTextAlignment(Qt.AlignmentFlag.AlignLeft)
             pixmap = QPixmap(str(path)) if kind == "image" else QPixmap()
-            if not pixmap.isNull():
-                thumb = pixmap.scaled(
-                    156, 156, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                    Qt.TransformationMode.SmoothTransformation)
-                x = max(0, (thumb.width() - 156) // 2)
-                y = max(0, (thumb.height() - 156) // 2)
-                item.setIcon(QIcon(thumb.copy(x, y, 156, 156)))
-            else:
-                thumb = QPixmap(156, 156)
-                thumb.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(thumb)
-                file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon).pixmap(44, 44)
-                painter.drawPixmap(56, 56, file_icon)
-                painter.end()
-                item.setIcon(QIcon(thumb))
+            item.setIcon(QIcon(self.library_tile(pixmap)))
             try:
                 size_text = f"{path.stat().st_size / 1024:.0f} KB"
             except OSError:
                 size_text = "크기 확인 불가"
+            kind_text = {"image": "이미지", "web": "웹페이지"}.get(kind, "문서")
+            item.setText(f"{path.name}\n{kind_text} · {size_text}")
             item.setToolTip(f"{path.name}\n{size_text}")
             item.setData(Qt.ItemDataRole.UserRole, str(path))
             item.setData(Qt.ItemDataRole.UserRole + 1, kind)
@@ -1942,7 +1960,6 @@ class MainWindow(QMainWindow):
         mine_box.addWidget(self.recommend_label)
         self.model_list = QListWidget()
         self.model_list.setObjectName("InstalledModels")
-        self.model_list.setMinimumHeight(220)
         self.model_list.setMaximumHeight(360)
         self.model_list.setUniformItemSizes(True)
         self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
@@ -1959,6 +1976,7 @@ class MainWindow(QMainWindow):
         self.delete_projector_button.setObjectName("Quiet")
         self.delete_projector_button.clicked.connect(self.delete_projector)
         projector_row.addWidget(self.delete_projector_button)
+        self.projector_row = projector_row
         mine_box.addLayout(projector_row)
         actions = QHBoxLayout()
         actions.addStretch(1)
@@ -2439,7 +2457,7 @@ class MainWindow(QMainWindow):
             fit = ""
             if budget:
                 fit = "  ·  쾌적" if size_gb <= budget * 0.7 else ("  ·  여유 적음" if size_gb <= budget else "  ·  이 PC에는 무거워요")
-            item = QListWidgetItem(f"{self.model_label(model_path.name)}\n{model_path.name} · {size_gb:.1f} GB{fit}")
+            item = QListWidgetItem(f"{self.model_label(model_path.name)}\n{size_gb:.1f} GB{fit}")
             item.setData(Qt.ItemDataRole.UserRole, model_path.name)
             item.setToolTip(str(model_path))
             item.setSizeHint(QSize(0, 68))
@@ -2451,6 +2469,13 @@ class MainWindow(QMainWindow):
             self.model_box.setCurrentIndex(0)
         self.model_box.blockSignals(False)
         self.model = self.model_box.currentData() or ""
+        self.fit_model_box()
+        self.model_list.setFixedHeight(min(360, max(68, self.model_list.sizeHintForRow(0)) * max(1, len(local_models)) + 16))
+        if hasattr(self, "projector_row"):
+            for index in range(self.projector_row.count()):
+                widget = self.projector_row.itemAt(index).widget()
+                if widget:
+                    widget.setVisible(bool(local_projectors))
         if hasattr(self, "projector_box"):
             self.projector_box.blockSignals(True)
             self.projector_box.clear()
