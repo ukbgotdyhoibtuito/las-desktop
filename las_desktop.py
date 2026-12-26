@@ -733,6 +733,9 @@ def connect_db() -> sqlite3.Connection:
     return db
 
 
+SECRET_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V11a7 7 0 0114 0v10l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><circle cx="9.5" cy="11" r=".6" fill="currentColor"/><circle cx="14.5" cy="11" r=".6" fill="currentColor"/></svg>'
+
+
 class LibraryDelegate(QStyledItemDelegate):
     """웹 라이브러리 카드: 둥근 타일, 올리면 테두리 강조, 아래에 이름과 작은 설명."""
 
@@ -773,6 +776,9 @@ class MainWindow(QMainWindow):
     def __init__(self, db: sqlite3.Connection, engine: LocalEngine):
         super().__init__()
         self.db = db
+        self.real_db = db
+        self.secret = False
+        self.secret_files: set = set()
         self.engine = engine
         self.chat_id = None
         self.model = ""
@@ -956,7 +962,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "프로젝트 가져오기", str(exc))
 
     def setting(self, key: str, default: str) -> str:
-        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        row = self.real_db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return row[0] if row else default
 
     def build(self) -> None:
@@ -1135,6 +1141,13 @@ class MainWindow(QMainWindow):
         self.status.hide()
         top_row.addWidget(self.status)
         top_row.addStretch(1)
+        self.secret_button = QPushButton()
+        self.secret_button.setObjectName("Quiet")
+        self.secret_button.setToolTip("시크릿 채팅")
+        self.secret_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.secret_button.clicked.connect(lambda checked=False: self.toggle_secret())
+        self.paint_secret_button()
+        top_row.addWidget(self.secret_button)
         # 웹처럼 모델 선택 행은 가운데 채팅 열이 아니라 본문 왼쪽 끝에 둔다.
         top_row.setContentsMargins(0, 8, 0, 2)
         page_layout.addWidget(top)
@@ -1572,8 +1585,8 @@ class MainWindow(QMainWindow):
         TUNING["max_tokens"] = self.tokens_box.currentData()
         TUNING["temperature"] = self.temp_box.currentData()
         for key in ("ctx", "max_tokens", "temperature"):
-            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("tune_" + key, str(TUNING[key])))
-        self.db.commit()
+            self.real_db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("tune_" + key, str(TUNING[key])))
+        self.real_db.commit()
         if TUNING["ctx"] != previous_ctx and self.engine.is_running():
             self.perf_note.setText("컨텍스트 길이는 모델을 다시 실행하면 적용돼요.")
         else:
@@ -2530,8 +2543,8 @@ class MainWindow(QMainWindow):
 
     def change_theme(self) -> None:
         self.theme = self.theme_box.currentData()
-        self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("theme", self.theme))
-        self.db.commit()
+        self.real_db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("theme", self.theme))
+        self.real_db.commit()
         self.apply_theme()
 
     def set_model(self, name: str) -> None:
@@ -3175,7 +3188,7 @@ class MainWindow(QMainWindow):
 
     def show_welcome(self) -> None:
         self.clear_messages()
-        self.welcome_title.setText("무엇을 도와드릴까요?")
+        self.welcome_title.setText("👻 시크릿 채팅 · 기록을 남기지 않아요" if self.secret else "무엇을 도와드릴까요?")
         self.update_welcome_hint()
 
     def update_welcome_hint(self) -> None:
@@ -3266,12 +3279,12 @@ class MainWindow(QMainWindow):
         self.history.clear()
         query = self.history_search.text().strip() if hasattr(self, "history_search") else ""
         if query:
-            rows = self.db.execute(
+            rows = self.real_db.execute(
                 "SELECT id,title FROM chats WHERE title LIKE ? ESCAPE '\\' ORDER BY updated DESC LIMIT 100",
                 ("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",),
             ).fetchall()
         else:
-            rows = self.db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall()
+            rows = self.real_db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall()
         for chat in rows:
             item = QListWidgetItem(chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
@@ -3282,6 +3295,63 @@ class MainWindow(QMainWindow):
             self.history.addItem(empty)
         # 검색창은 대화가 많아졌을 때만 보인다
         self.history_search.setVisible(bool(query) or len(rows) >= 8)
+
+    def paint_secret_button(self) -> None:
+        color = "#4f6ef0" if self.secret else "#8b8f98"
+        pixmap = QPixmap(36, 36)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        QSvgRenderer(QByteArray(SECRET_SVG.replace("currentColor", color).encode())).render(painter)
+        painter.end()
+        self.secret_button.setIcon(QIcon(pixmap))
+        self.secret_button.setIconSize(QSize(18, 18))
+
+    def toggle_secret(self) -> None:
+        """빈 채팅에서만 켜고 끈다. 켜 있는 동안의 대화는 메모리 DB에만 쓴다."""
+        if self.worker and self.worker.isRunning():
+            return
+        if self.secret:
+            if not self.db.execute("SELECT 1 FROM messages WHERE chat_id=?", (self.chat_id,)).fetchone():
+                self.leave_secret()
+            return
+        if self.chat_id and self.db.execute("SELECT 1 FROM messages WHERE chat_id=?", (self.chat_id,)).fetchone():
+            return
+        memory = sqlite3.connect(":memory:", check_same_thread=False)
+        memory.row_factory = sqlite3.Row
+        self.real_db.backup(memory)
+        memory.execute("PRAGMA foreign_keys=ON")
+        now = time.time()
+        cursor = memory.execute("INSERT INTO chats(title,model,created,updated) VALUES(?,?,?,?)",
+                                ("시크릿 채팅", self.model, now, now))
+        memory.commit()
+        folder = DATA / "attachments"
+        self.secret_files = set(folder.glob("*")) if folder.is_dir() else set()
+        self.db, self.secret, self.chat_id = memory, True, cursor.lastrowid
+        self.pending_attachments.clear()
+        self.update_attachment_info()
+        self.chat_title.setText("시크릿 채팅")
+        self.history.clearSelection()
+        self.paint_secret_button()
+        self.show_welcome()
+
+    def leave_secret(self) -> None:
+        if not self.secret:
+            return
+        self.detach_worker()
+        self.db.close()
+        self.db, self.secret, self.chat_id = self.real_db, False, None
+        folder = DATA / "attachments"
+        if folder.is_dir():
+            for path in set(folder.glob("*")) - self.secret_files:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+        self.pending_attachments.clear()
+        self.update_attachment_info()
+        self.chat_title.setText("새 채팅")
+        self.paint_secret_button()
+        self.show_welcome()
 
     def new_chat_shortcut(self) -> None:
         self.navigate("chat")
@@ -3300,6 +3370,7 @@ class MainWindow(QMainWindow):
             self.stop_chat()
 
     def new_chat(self) -> None:
+        self.leave_secret()
         self.detach_worker()
         now = time.time()
         cursor = self.db.execute(
@@ -3316,8 +3387,10 @@ class MainWindow(QMainWindow):
     def open_chat(self, item: QListWidgetItem) -> None:
         if item.data(Qt.ItemDataRole.UserRole) is None:
             return
+        chat_id = item.data(Qt.ItemDataRole.UserRole)
+        self.leave_secret()
         self.detach_worker()
-        self.chat_id = item.data(Qt.ItemDataRole.UserRole)
+        self.chat_id = chat_id
         chat = self.db.execute("SELECT * FROM chats WHERE id=?", (self.chat_id,)).fetchone()
         if not chat:
             return
@@ -3370,6 +3443,7 @@ class MainWindow(QMainWindow):
                 self.refresh_chats()
 
     def delete_chat(self, chat_id: int | None = None) -> None:
+        self.leave_secret()
         chat_id = chat_id or self.chat_id
         if not chat_id:
             return
@@ -3670,6 +3744,7 @@ class MainWindow(QMainWindow):
         return super().eventFilter(obj, event)
 
     def reset_data(self) -> None:
+        self.leave_secret()
         answer = QMessageBox.question(
             self, "앱 데이터 초기화",
             "대화, 설정, 다운로드 모델, 첨부파일, 캐시와 로그를 모두 삭제합니다. 계속할까요?",
@@ -3707,6 +3782,7 @@ class MainWindow(QMainWindow):
             shutil.rmtree(DATA)
             prepare_storage()
             self.db = connect_db()
+            self.real_db = self.db
             self.chat_id = None
             self.model = ""
             self.pending_attachments.clear()
@@ -3719,10 +3795,12 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             prepare_storage()
             self.db = connect_db()  # 삭제에 실패해도 앱은 계속 쓸 수 있게
+            self.real_db = self.db
             self.refresh_chats()
             QMessageBox.critical(self, "앱 데이터 초기화", str(exc))
 
     def closeEvent(self, event) -> None:
+        self.leave_secret()
         self.stop_chat()
         for cancellable in (
             self.download_worker, getattr(self, "img_worker", None),
