@@ -286,16 +286,22 @@ QMenu::item:selected{background:@tn;}
 QPushButton#Chip{border-radius:16px;min-height:22px;padding:5px 14px;}
 QFrame#Composer QPushButton#Chip{border-radius:14px;min-height:28px;max-height:28px;padding:0 14px;}
 QWidget#Overlay{background:rgba(0,0,0,0.45);}
-QFrame#Dialog{background:@surface;border:1px solid @border;border-radius:16px;}
+QFrame#Dialog,QFrame#SettingsDialog{background:@surface;border:1px solid @border;border-radius:16px;}
 QFrame#DialogHead{background:transparent;border:0;border-bottom:1px solid @border;border-radius:0;}
 QLabel#DialogTitle{font-size:15px;font-weight:700;}
 QPushButton#Close{background:transparent;border:0;border-radius:16px;min-width:32px;min-height:32px;padding:0;color:@muted;font-size:15px;}
 QPushButton#Close:hover{background:@tn;color:@text;}
 QFrame#SettingsRail{background:transparent;border:0;border-right:1px solid @border;border-radius:0;}
-QFrame#SettingsRail QLineEdit{background:@tn;border:0;border-radius:12px;min-height:38px;padding:0 10px;font-size:14px;}
-QPushButton#SettingsNav{border-radius:12px;text-align:left;padding:0 10px;font-size:14px;font-weight:500;color:@text;}
+QFrame#SettingsRail QLineEdit{background:@tn;border:0;border-radius:10px;min-height:32px;padding:0 10px;font-size:13px;}
+QPushButton#SettingsNav{border-radius:9px;text-align:left;padding:0 10px;font-size:13px;font-weight:500;color:@text;}
+QFrame#SettingsDialog QPushButton{min-height:30px;max-height:32px;padding:5px 11px;border-radius:9px;font-size:13px;}
+QFrame#SettingsDialog QPushButton#SettingsNav{min-height:32px;max-height:32px;padding:0 10px;}
+QFrame#SettingsDialog QPushButton#Close{min-width:30px;max-width:30px;min-height:30px;max-height:30px;padding:0;border-radius:15px;}
+QFrame#SettingsDialog QPushButton#Primary{padding:5px 14px;border-radius:9px;}
+QLabel#InfoHint{color:@muted;font-size:14px;font-weight:600;min-width:14px;max-width:14px;}
+QLabel#InfoValue{background:@tn;border:0;border-radius:7px;padding:3px 9px;color:@text;font-size:12px;font-weight:600;}
 QPushButton#SettingsNav:checked{background:@accSoft2;color:@accent;font-weight:500;}
-QFrame#Dialog QStackedWidget,QFrame#Dialog QStackedWidget > QWidget{background:transparent;}
+QFrame#Dialog QStackedWidget,QFrame#Dialog QStackedWidget > QWidget,QFrame#SettingsDialog QStackedWidget,QFrame#SettingsDialog QStackedWidget > QWidget{background:transparent;}
 QFrame#Flat{background:transparent;border:0;border-radius:0;}
 QFrame#Flat QLabel{font-size:14px;}
 QFrame#Flat QLabel#CardTitle{font-weight:700;}
@@ -2030,7 +2036,7 @@ class MainWindow(QMainWindow):
         center.setContentsMargins(20, 20, 20, 20)
         column = QVBoxLayout()
         dialog = QFrame()
-        dialog.setObjectName("Dialog")
+        dialog.setObjectName("SettingsDialog")
         # 웹 설정 dialog.mdl의 최대 폭·높이와 동일한 콘텐츠 영역을 유지한다.
         dialog.setMaximumSize(780, 680)
         column.addStretch(1)
@@ -2100,7 +2106,7 @@ class MainWindow(QMainWindow):
             button = QPushButton("  " + label)
             button.setObjectName("SettingsNav")
             button.setCheckable(True)
-            button.setFixedHeight(39)
+            button.setFixedHeight(34)
             button.setIconSize(QSize(18, 18))
             button.clicked.connect(lambda checked=False, i=index: self.settings_stack.setCurrentIndex(i))
             self.settings_nav_group.addButton(button)
@@ -2191,15 +2197,33 @@ class MainWindow(QMainWindow):
         update_page = QWidget()
         update_layout = QVBoxLayout(update_page)
         update_card, update_box = self.card("정보")
+        build = current_build()
+
+        def add_info_item(label: str, value: str, description: str) -> None:
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(7)
+            name = QLabel(label)
+            info = QLabel("ⓘ")
+            info.setObjectName("InfoHint")
+            info.setToolTip(description)
+            info.setCursor(Qt.CursorShape.WhatsThisCursor)
+            row.addWidget(name)
+            row.addWidget(info)
+            row.addStretch(1)
+            value_label = QLabel(value)
+            value_label.setObjectName("InfoValue")
+            row.addWidget(value_label)
+            update_box.addLayout(row)
+
+        add_info_item("Qt 데스크톱", "1.0.0", "Local AI Studio 데스크톱 앱의 버전입니다.")
+        add_info_item("Web UI", "1.0.0", "Local AI Studio 웹 인터페이스의 버전입니다.")
+        add_info_item("빌드 번호", str(build) if build else "개발 버전", "현재 설치된 데스크톱 빌드 번호입니다.")
         self.update_button = QPushButton("업데이트 확인")
         self.update_button.setObjectName("Primary")
         self.update_button.clicked.connect(lambda checked=False: self.check_update())
         self.update_button.setEnabled(can_update())
-        build = current_build()
-        qt_version = "1.0.0"
-        update_box.addWidget(QLabel(f"Qt {qt_version}  ·  Web UI 1.0.0"))
-        update_box.addLayout(self.setting_row(f"빌드 번호: {build}" if build else "빌드 번호: 개발 버전",
-                                              self.update_button))
+        update_box.addLayout(self.setting_row("업데이트", self.update_button))
         self.update_bar = QProgressBar()
         self.update_bar.setTextVisible(False)
         self.update_bar.hide()
