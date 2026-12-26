@@ -3741,7 +3741,7 @@ class MainWindow(QMainWindow):
             target.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             lay.addWidget(title)
             lay.addWidget(target)
-            self.tool_layout.insertWidget(len(cards), frame)
+            self.tool_layout.addWidget(frame)
             card = (title, target)
             cards[event["id"]] = card
         states = {
@@ -3808,6 +3808,12 @@ class MainWindow(QMainWindow):
 
     def chat_error(self, message: str) -> None:
         self.answer_label.setText(self.answer + "\n\n오류: " + message)
+        if hasattr(self, "task_timeline_toggle") and self.agent_mode.isChecked():
+            failed = QLabel("✕  작업 중 오류: " + message)
+            failed.setObjectName("Muted")
+            failed.setWordWrap(True)
+            self.tool_layout.addWidget(failed)
+            self.task_timeline_toggle.setText("!  작업 중단 　⌄")
         self.send.setText("↑")
         self.worker = None
 
