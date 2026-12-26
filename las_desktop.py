@@ -730,6 +730,12 @@ def connect_db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     """)
     db.commit()
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(chats)")}
+    if "pin" not in columns:
+        db.execute("ALTER TABLE chats ADD COLUMN pin INTEGER NOT NULL DEFAULT 0")
+    if "folder" not in columns:
+        db.execute("ALTER TABLE chats ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+    db.commit()
     return db
 
 
@@ -3280,13 +3286,19 @@ class MainWindow(QMainWindow):
         query = self.history_search.text().strip() if hasattr(self, "history_search") else ""
         if query:
             rows = self.real_db.execute(
-                "SELECT id,title FROM chats WHERE title LIKE ? ESCAPE '\\' ORDER BY updated DESC LIMIT 100",
+                "SELECT id,title,pin,folder FROM chats WHERE title LIKE ? ESCAPE '\\' ORDER BY pin DESC, CASE WHEN pin THEN '' ELSE folder END, updated DESC LIMIT 100",
                 ("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",),
             ).fetchall()
         else:
-            rows = self.real_db.execute("SELECT id,title FROM chats ORDER BY updated DESC LIMIT 100").fetchall()
+            rows = self.real_db.execute("SELECT id,title,pin,folder FROM chats ORDER BY pin DESC, CASE WHEN pin THEN '' ELSE folder END, updated DESC LIMIT 100").fetchall()
+        folder = ""
         for chat in rows:
-            item = QListWidgetItem(chat["title"])
+            if not chat["pin"] and chat["folder"] != folder:
+                folder = chat["folder"]
+                header = QListWidgetItem(f"📁 {folder}")
+                header.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.history.addItem(header)
+            item = QListWidgetItem(("📌 " if chat["pin"] else "") + chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
             self.history.addItem(item)
         if query and not self.history.count():
@@ -3426,21 +3438,73 @@ class MainWindow(QMainWindow):
         chat_id = item.data(Qt.ItemDataRole.UserRole) if item else None
         if chat_id is None:
             return
-        title = item.text()
+        self.leave_secret()
+        chat = self.db.execute("SELECT * FROM chats WHERE id=?", (chat_id,)).fetchone()
+        if not chat:
+            return
+        title = chat["title"]
         menu = QMenu(self)
         rename = menu.addAction("이름 바꾸기")
+        pin = menu.addAction("고정 해제" if chat["pin"] else "맨 위에 고정")
+        copy = menu.addAction("복제")
+        move = menu.addAction(f"폴더 바꾸기 · {chat['folder']}" if chat["folder"] else "폴더로 이동")
+        export = menu.addAction("마크다운으로 내보내기")
+        menu.addSeparator()
         delete = menu.addAction("삭제")
         chosen = menu.exec(self.history.viewport().mapToGlobal(pos))
         if chosen == delete:
             self.delete_chat(chat_id)
-        elif chosen == rename:
+            return
+        if chosen == rename:
             name, ok = QInputDialog.getText(self, "이름 바꾸기", "채팅 이름", text=title)
             if ok and name.strip():
                 self.db.execute("UPDATE chats SET title=? WHERE id=?", (name.strip(), chat_id))
-                self.db.commit()
                 if chat_id == self.chat_id:
                     self.chat_title.setText(name.strip())
-                self.refresh_chats()
+        elif chosen == pin:
+            self.db.execute("UPDATE chats SET pin=? WHERE id=?", (0 if chat["pin"] else 1, chat_id))
+        elif chosen == copy:
+            self.duplicate_chat(chat)
+        elif chosen == move:
+            name, ok = QInputDialog.getText(self, "폴더로 이동", "폴더 이름 (비우면 폴더에서 꺼내요)", text=chat["folder"])
+            if ok:
+                self.db.execute("UPDATE chats SET folder=? WHERE id=?", (name.strip()[:20], chat_id))
+        elif chosen == export:
+            self.export_chat(chat)
+        self.db.commit()
+        self.refresh_chats()
+
+    def duplicate_chat(self, chat) -> None:
+        now = time.time()
+        new_id = self.db.execute(
+            "INSERT INTO chats(title,model,created,updated,folder) VALUES(?,?,?,?,?)",
+            (chat["title"] + " (복사본)", chat["model"], now, now, chat["folder"])).lastrowid
+        messages = self.db.execute("SELECT * FROM messages WHERE chat_id=? ORDER BY id", (chat["id"],)).fetchall()
+        for message in messages:
+            message_id = self.db.execute(
+                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
+                (new_id, message["role"], message["content"], message["created"])).lastrowid
+            for row in self.db.execute(
+                    "SELECT file_path FROM message_attachments WHERE message_id=?", (message["id"],)).fetchall():
+                # 원본 대화를 지워도 복사본의 첨부가 남도록 파일도 복사한다
+                source = Path(row["file_path"])
+                if source.is_file():
+                    target = source.with_name(f"copy{new_id}-{source.name}")
+                    shutil.copy2(source, target)
+                    self.db.execute("INSERT INTO message_attachments(message_id,file_path) VALUES(?,?)",
+                                    (message_id, str(target)))
+
+    def export_chat(self, chat) -> None:
+        name = re.sub(r"[^\w가-힣 .-]", "", chat["title"]).strip() or "chat"
+        path, _ = QFileDialog.getSaveFileName(self, "마크다운으로 내보내기", name + ".md", "Markdown (*.md)")
+        if not path:
+            return
+        rows = self.db.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id", (chat["id"],)).fetchall()
+        parts = [("**나**" if row["role"] == "user" else "**AI**") + "\n\n" + row["content"] for row in rows]
+        try:
+            Path(path).write_text(f"# {chat['title']}\n\n" + "\n\n---\n\n".join(parts) + "\n", encoding="utf-8")
+        except OSError as error:
+            QMessageBox.warning(self, "내보내기", str(error))
 
     def delete_chat(self, chat_id: int | None = None) -> None:
         self.leave_secret()
