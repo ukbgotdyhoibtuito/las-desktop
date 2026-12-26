@@ -49,20 +49,51 @@ class AppAPI(DesktopAPI):
         if not web_updater.can_update():
             return {"current": current, "message": "소스로 실행 중이라 앱 내 업데이트를 쓸 수 없어요."}
         try:
-            latest = web_updater.latest_release()["build"]
+            release = web_updater.latest_release()
+            latest = release["build"]
         except Exception as exc:
             return {"current": current, "message": f"업데이트를 확인하지 못했어요: {exc}"}
         if latest <= current:
             return {"current": current, "message": "이미 최신 버전이에요."}
-        return {"current": current, "latest": latest, "message": f"새 빌드 {latest}이 있어요."}
+        return {"current": current, "latest": latest, "size": release["size"], "message": f"새 빌드 {latest}이 있어요."}
 
-    def update_install(self):
-        try:
-            web_updater.download_and_launch(web_updater.latest_release())
-        except Exception as exc:
-            return {"error": f"업데이트하지 못했어요: {exc}"}
-        threading.Timer(0.8, self._window.destroy).start()
+    def __init__(self):
+        super().__init__()
+        self._update_lock = threading.RLock()
+        self._update_state = {"running": False, "done": False, "error": "", "percent": 0, "message": "업데이트 확인 가능"}
+
+    def settings_info(self):
+        return {"data_path": str(DATA), "workspace_path": str(DATA / "workspace")}
+
+    def current_build(self):
+        return web_updater.current_build()
+
+    def update_start(self):
+        with self._update_lock:
+            if self._update_state["running"]:
+                return {"ok": True}
+            self._update_state = {"running": True, "done": False, "error": "", "percent": 0, "message": "업데이트를 준비하고 있습니다."}
+        def run_update():
+            try:
+                release = web_updater.latest_release()
+                if release["build"] <= web_updater.current_build():
+                    raise RuntimeError("이미 최신 버전입니다.")
+                def progress(percent, message):
+                    with self._update_lock:
+                        self._update_state.update(percent=percent, message=message)
+                web_updater.download_and_launch(release, progress)
+                with self._update_lock:
+                    self._update_state.update(running=False, done=True, percent=100, message="업데이트 파일을 적용하고 앱을 다시 시작합니다.")
+                threading.Timer(1.0, self._window.destroy).start()
+            except Exception as exc:
+                with self._update_lock:
+                    self._update_state.update(running=False, done=False, error=str(exc), message="업데이트에 실패했습니다.")
+        threading.Thread(target=run_update, name="LocalAIStudioUpdater", daemon=True).start()
         return {"ok": True}
+
+    def update_status(self):
+        with self._update_lock:
+            return dict(self._update_state)
 
 
 def main():
@@ -72,7 +103,7 @@ def main():
     if not ui.is_file():
         raise RuntimeError(f"웹 프론트엔드 파일을 찾을 수 없습니다: {ui}")
     window = webview.create_window(
-        "Local AI Studio Web UI",
+        "Local AI Studio",
         "webui/index.html",
         js_api=api,
         width=1440,
@@ -90,7 +121,7 @@ def main():
             ctypes.windll.user32.MessageBoxW(
                 0,
                 "데스크톱 화면을 시작하지 못했습니다. Microsoft Edge WebView2 Runtime 설치 상태를 확인해 주세요.\\n\\n" + str(exc),
-                "Local AI Studio Web UI",
+                "Local AI Studio",
                 0x10,
             )
         except Exception:
