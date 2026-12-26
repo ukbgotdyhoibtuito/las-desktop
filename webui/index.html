@@ -7,16 +7,16 @@
 <div class="cl" id="chatHistory"></div>
 <div class="sn2">
 <div class="engine-state"><span id="engineDot"></span> <span id="engineLabel">모델 확인 중</span></div>
-<button class="ni nav" id="nagent" data-page="agent">에이전트</button>
-<button class="ni nav" id="nimage" data-page="image">이미지 생성</button>
 <button class="ni nav" id="nl" data-page="library">라이브러리</button>
 <button class="ni nav" id="nmm" data-page="models">모델 관리</button>
+<button class="ni nav" id="nimage" data-page="image">이미지 생성</button>
+<button class="ni nav" id="nagent" data-page="agent">에이전트</button>
 <div class="nsep"></div>
 <button class="ni nav" id="me" data-page="settings">설정</button>
 </div>
 </aside>
 <main class="am">
-<div class="top" style="margin-bottom:2px"><b id="pageTitle">대화</b><span class="grow"></span><span class="sub" id="activeModel">모델 미실행</span><button class="btn ghost" id="refreshState" title="새로고침">↻</button></div>
+<div class="top" style="margin-bottom:2px"><select id="ms" title="대화 모델 바꾸기" aria-label="대화 모델"></select><b id="pageTitle" hidden>대화</b><span class="grow"></span><span class="sub" id="activeModel" hidden>모델 미실행</span><button class="btn ghost" id="refreshState" title="새로고침">↻</button></div>
 <section class="page active" id="page-chat">
 <div id="chatArea"><div class="empty" id="welcome"><div class="lgo"><i>✳</i> Local AI Studio</div><h2>무엇을 도와드릴까요?</h2><div class="chips"><button class="chip" data-prompt="이 앱의 주요 기능을 간단히 설명해 줘.">💻 앱 기능 알아보기</button><button class="chip" data-prompt="복잡한 개념을 쉽게 설명해 줘.">💡 개념 쉽게 설명하기</button><button class="chip" data-prompt="간단한 계산기 웹페이지를 만들어줘">🌐 웹페이지 만들기</button><button class="chip" data-prompt="내가 쓴 글을 자연스럽게 다듬어줘: ">✍️ 글 다듬기</button></div></div><div id="messages"></div></div>
 <div class="composer-wrap"><div id="attachments"></div>
