@@ -30,23 +30,23 @@
   <button class="on" data-t="all">모두</button><button data-t="installed">설치됨</button><button data-t="chat">대화</button><button data-t="image">이미지 생성</button><button data-t="add">모델 추가</button>
  </div>
  <div id="catalogView" class="mml qt-catalog"></div>
- <div id="installedView" hidden>
+ <div id="installedView" class="mml" hidden>
   <div class="card qt-card"><div class="qt-card-head"><div><h3>설치된 모델</h3><p class="sub">실행하거나 더 이상 사용하지 않는 모델을 삭제할 수 있습니다.</p></div><button class="btn ghost" id="stopModel">모델 중지</button></div><div id="modelList"></div>
    <div class="qt-action-row"><label class="qt-projector">비전 인코더 (선택)<select id="projectorSelect"><option value="">사용 안 함</option></select></label><span class="grow"></span><button class="primary" id="startModel">선택한 모델 실행</button></div>
    <div class="sub qt-hardware" id="hardwareInfo"></div>
   </div>
   <div class="card qt-card"><h3>설치된 이미지 모델</h3><div id="imageModelList"></div></div>
  </div>
- <div id="addView" hidden>
+ <div id="addView" class="mml" hidden>
   <div class="card qt-card"><h3>Hugging Face에서 모델 찾기</h3><p class="sub">모델 이름을 검색하거나 저장소 주소를 직접 입력하세요.</p>
    <div class="row"><input type="text" id="modelQuery" placeholder="모델 이름 또는 키워드"><button id="searchModels" class="primary">검색</button></div><div id="searchResults"></div>
    <div class="qt-separator"></div><div class="row"><input type="text" id="repoId" placeholder="저장소 · 사용자/모델"><button id="loadRepo" class="secondary">파일 불러오기</button></div><div id="repoFiles"></div>
   </div>
  </div>
 </div></section>
-<section class="page image-page" id="page-image"><div class="inner qt-page two">
+<section class="page image-page" id="page-image"><div class="inner qt-page">
  <div class="qt-page-head"><div><h2>이미지 생성</h2><p class="sub">프롬프트를 작성하고 원하는 크기로 이미지를 생성합니다.</p></div><span class="grow"></span></div>
- <div class="qt-image-layout">
+ <div class="qt-image-layout two">
   <div class="card qt-image-result ra"><div class="qt-card-head"><div><h3>생성 결과</h3><p class="sub">완성된 이미지는 라이브러리에도 자동 저장됩니다.</p></div></div><div id="imageOutput" class="qt-image-preview">생성된 이미지가 여기에 표시됩니다.</div></div>
   <div class="card qt-image-controls pa"><h3>프롬프트</h3><textarea id="imagePrompt" rows="5" placeholder="만들 이미지를 영어로 설명하세요. 예: a cute baby fox in a forest, watercolor"></textarea>
    <div class="qt-field"><label for="imageModel">이미지 모델</label><select id="imageModel"><option value="">설치된 모델 선택</option></select></div>
@@ -61,7 +61,7 @@
 <section class="page lb" id="page-library"><div class="lbi">
  <div class="lbh"><div><h2>라이브러리</h2><p class="sub">생성한 이미지와 첨부파일, 작업공간 파일을 모아봅니다.</p></div><span class="grow"></span><div class="lbv2"><button class="on" id="libraryGridView" title="격자 보기">▦</button><button id="libraryListView" title="목록 보기">☰</button></div><input id="librarySearch" class="qt-search" type="text" placeholder="라이브러리 검색"><button class="btn ghost" id="refreshLibrary">↻</button></div>
  <div class="lbt" id="libraryTabs"><button class="on" data-kind="all">모두</button><button data-kind="image">이미지</button><button data-kind="web">웹 문서</button><button data-kind="doc">문서 및 파일</button></div>
- <div class="qt-library-layout"><div id="libraryGrid" class="lbg grid"></div><aside id="libraryPreview" class="qt-library-preview" hidden><div class="sub">항목을 선택하면 미리보기가 표시됩니다.</div></aside></div>
+ <div class="library-layout"><div id="libraryGrid" class="lbg grid"></div><aside id="libraryPreview" class="qt-library-preview" hidden><div class="sub">항목을 선택하면 미리보기가 표시됩니다.</div></aside></div>
 </div></section>
 <main class="am">
 <section class="page" id="page-agent"><div id="agentMessages"></div><div class="composer-wrap"><div class="comp"><button class="chip" id="agentModeOff" title="일반 채팅으로 전환">에이전트 ✕</button><textarea id="agentPrompt" rows="1" placeholder="메시지를 입력하세요"></textarea><button class="circ" id="agentStop" title="중지">■</button><button class="circ" id="agentSend" title="전송">↑</button></div></div></section>
