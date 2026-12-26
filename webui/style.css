@@ -735,3 +735,10 @@ button,input,textarea,select{font-family:inherit}
 #codePreview header{display:flex;align-items:center;padding:8px 12px}
 #codePreview iframe{flex:1;border:0;background:#fff}
 body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}
+
+/* 에이전트 모드: 채팅 화면과 같은 배치 */
+.page#page-agent.active,.am:has(#page-settings.active) #page-agent.active{display:flex;flex-direction:column;overflow:hidden}
+#agentMessages{flex:1;min-height:0;overflow:auto;width:100%;max-width:760px;margin:0 auto;padding:12px 16px}
+#agentStatus{width:100%;max-width:760px;margin:0 auto;padding:4px 16px}
+#page-agent .comp textarea{flex:1;width:auto;min-width:0;margin:0;background:none;border:0;resize:none}
+#page-agent .circ{flex:none}
