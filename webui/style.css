@@ -1,8 +1,8 @@
-@font-face{font-family:Pretendard;src:url('../assets/fonts/Pretendard-Regular.otf');font-weight:400}@font-face{font-family:Pretendard;src:url('../assets/fonts/Pretendard-Medium.otf');font-weight:500}@font-face{font-family:Pretendard;src:url('../assets/fonts/Pretendard-SemiBold.otf');font-weight:600}@font-face{font-family:Pretendard;src:url('../assets/fonts/Pretendard-Bold.otf');font-weight:700}
+@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Regular.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Medium.otf') format('opentype');font-style:normal;font-weight:500;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-SemiBold.otf') format('opentype');font-style:normal;font-weight:600;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Bold.otf') format('opentype');font-style:normal;font-weight:700;font-display:swap}
 
 :root{--bg:#f6f6f4;--card:#fff;--tx:#1c1c1a;--sub:#74746f;--ln:#e3e3df;--ac:#2f5bea;--ok:#1f8a4c;--warn:#b7791f;--bad:#c0392b}
 @media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--tx:#ececea;--sub:#9a9a94;--ln:#302f2c;--ac:#6b8cff;--ok:#4cc17f;--warn:#e0a33c;--bad:#ef6b5b}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+*{box-sizing:border-box}html,body{font-family:"Pretendard","Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}body{margin:0;background:var(--bg);color:var(--tx);font-size:15px;line-height:1.5;font-weight:400}
 button,input,textarea,select{font:inherit;color:inherit}
 #app{max-width:880px;margin:0 auto;padding:20px 16px;min-height:100vh;display:flex;flex-direction:column}
 h1{font-size:22px;margin:8px 0 4px}h2{font-size:18px;margin:0}
