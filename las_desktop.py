@@ -2567,12 +2567,11 @@ class MainWindow(QMainWindow):
             self.rebuild_model_cards()
 
     def image_card_clicked(self, entry: dict, saved: str) -> None:
-        # 모델 관리의 이미지 모델 카드는 다운로드를 시작하지 않고 이미지 생성 화면으로 이동한다.
-        self.navigate("image")
+        # 모델 관리에서 이미지 모델 카드를 클릭하면 이미지 생성 화면으로 이동하지 않고 다운로드한다.
         if saved:
-            index = self.img_model.findData(saved)
-            if index >= 0:
-                self.img_model.setCurrentIndex(index)
+            self.img_dl_text.setText("이미 설치된 이미지 모델입니다.")
+            return
+        self.image_model_download(entry["repo"])
 
     def rebuild_model_cards(self) -> None:
         while self.card_grid.count():
