@@ -16,7 +16,7 @@ from PySide6.QtSvg import QSvgRenderer
 from markdown_it import MarkdownIt
 from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QGraphicsDropShadowEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
     QSplitter, QStackedWidget, QSizePolicy, QStyle, QVBoxLayout, QWidget,
@@ -387,7 +387,7 @@ NAV_ICONS = {
     "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
     "library": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
-    "connector": '<path d="M9 2v6L4.5 18a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 8V2M8.5 2h7M7 15h10"/>',
+    "connector": '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
     "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
     "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     "edit": '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
@@ -2827,13 +2827,25 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "실행 엔진", message)
 
     def show_attach_menu(self) -> None:
-        menu = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
-        menu.setObjectName("PlusMenu")
+        # Windows의 각진 기본 그림자를 끄고, 안쪽 패널에 웹처럼 둥근 배경과 부드러운 그림자를 그린다.
+        menu = QWidget(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+                       | Qt.WindowType.NoDropShadowWindowHint)
         menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        box = QVBoxLayout(menu)
+        margin = 24
+        holder = QVBoxLayout(menu)
+        holder.setContentsMargins(margin, margin, margin, margin)
+        panel = QFrame()
+        panel.setObjectName("PlusMenu")
+        shadow = QGraphicsDropShadowEffect(panel)
+        shadow.setBlurRadius(30)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(0, 0, 0, 90))
+        panel.setGraphicsEffect(shadow)
+        holder.addWidget(panel)
+        box = QVBoxLayout(panel)
         box.setContentsMargins(6, 6, 6, 6)
-        box.setSpacing(2)
+        box.setSpacing(1)
         agent_on = self.agent_mode.isChecked()
         for key, title, note, action in (
             ("file", "파일 첨부", "이미지·문서를 대화에 넣기", self.attach_image),
@@ -2859,9 +2871,9 @@ class MainWindow(QMainWindow):
             row.addLayout(text, 1)
             button.clicked.connect(lambda checked=False, run=action: (menu.close(), run()))
             box.addWidget(button)
-        menu.setFixedWidth(280)
+        menu.setFixedWidth(280 + margin * 2)
         menu.adjustSize()
-        menu.move(self.attach_button.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 8)))
+        menu.move(self.attach_button.mapToGlobal(QPoint(-margin, -menu.sizeHint().height() + margin - 14)))
         menu.show()
 
     def use_example(self, text: str) -> None:
