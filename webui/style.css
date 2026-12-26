@@ -450,7 +450,7 @@ dialog{border-radius:18px}dialog.mdl,.mdl{border-radius:22px}
 .ag:has(.artp:not([hidden])) .disc br,.ag:has(.artp:not([hidden])) .disc .d2{display:none}
 @media(min-width:701px){.artp{margin:12px 12px 12px 0;border-radius:22px;background:var(--card);box-shadow:0 10px 32px rgba(0,0,0,.13),0 0 0 1px color-mix(in srgb,var(--tx) 7%,transparent)}.artp pre{background:var(--sf)}}
 /* 라이브러리 */
-.lb{display:none;flex:1;min-width:0;height:100dvh;box-sizing:border-box;padding:12px 26px 0}.ag.lbv .lb{display:block}.ag.lbv .am,.ag.lbv .artp{display:none!important}
+.lb{display:none;flex:1;min-width:0;height:100dvh;box-sizing:border-box;padding:12px 26px 0}.ag.lbv .lb.active{display:block}.ag.lbv .artp{display:none!important}
 .lbi{max-width:1100px;margin:0 auto;height:100%;display:flex;flex-direction:column}
 .lbh{display:flex;align-items:center;gap:10px;padding:6px 0 10px;box-sizing:border-box;min-height:54px}.lbh h2{margin:0;font-size:22px;font-weight:700}.lb #lmb{display:none;width:38px;height:38px;min-height:0;box-sizing:border-box;padding:0;border:0;color:var(--sub);font-size:18px;line-height:1;align-items:center;justify-content:center}
 .lbv2{display:flex;gap:2px;background:color-mix(in srgb,var(--tx) 6%,transparent);padding:3px;border-radius:12px}.lbv2 button{border:0;background:none;color:var(--sub);width:34px;height:32px;border-radius:9px;cursor:pointer;display:flex;align-items:center;justify-content:center}.lbv2 .on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -467,7 +467,7 @@ dialog{border-radius:18px}dialog.mdl,.mdl{border-radius:22px}
 dialog.lbd::backdrop{background:rgba(0,0,0,.5)}.lbd .mh .btn{padding:0 12px;height:32px;min-height:0;font-size:13px;white-space:nowrap}.lbd .mh b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lbd .mh .bad:hover{color:var(--bad)}
 .lbdb{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--sf)}.lbdb img{max-width:100%;max-height:100%;object-fit:contain}.lbdb iframe{width:100%;height:100%;border:0;background:#fff}.lbdb pre{margin:0;padding:16px 18px;width:100%;height:100%;overflow:auto;box-sizing:border-box;font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;align-self:stretch;background:none;border:0}
 @media(max-width:700px){.lb{padding:10px 14px 0}.lb #lmb{display:inline-flex}.lbh{flex-wrap:wrap}#lq{order:5;width:100%;max-width:none}.lbg{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.lbd .mh button[data-a=go]{display:none}}
-.mdp{display:none;flex:1;min-width:0;height:100dvh;box-sizing:border-box;padding:12px 26px 0}.ag.mmv .mdp{display:block}.ag.mmv .am,.ag.mmv .artp{display:none!important}
+.mdp{display:none;flex:1;min-width:0;height:100dvh;box-sizing:border-box;padding:12px 26px 0}.ag.mmv .mdp.active{display:block}.ag.mmv .artp{display:none!important}
 .mdp #mmb{display:none;width:38px;height:38px;min-height:0;box-sizing:border-box;padding:0;border:0;color:var(--sub);font-size:18px;line-height:1;align-items:center;justify-content:center}#mms{color:var(--sub);font-size:13px}
 .mdp .lbt{overflow-x:auto;scrollbar-width:none}.mdp .lbt button{flex:none;white-space:nowrap}
 #mml{flex:1;min-height:0;overflow:auto;padding:2px 2px 28px}.mdh{font-size:12.5px;font-weight:600;color:var(--sub);margin:6px 2px 10px}
@@ -578,7 +578,7 @@ dialog[open]::backdrop{animation:popbg .14s ease-out}
 .am{position:relative;min-width:0}
 .page{display:none;flex:1;min-height:0;overflow:auto}
 .page.active{display:block}
-#page-chat.active,.am:has(#page-settings.active) #page-chat{display:flex;flex-direction:column;overflow:hidden}
+#page-chat.active{display:flex;flex-direction:column;overflow:hidden}
 #chatArea{flex:1;overflow:auto;display:flex;flex-direction:column;min-height:0}
 #messages{width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:12px 16px}
 #messages .m{white-space:pre-wrap}
@@ -738,7 +738,7 @@ button,input,textarea,select{font-family:inherit}
 body:has(#codePreview:not([hidden])) .am{margin-right:min(46vw,720px)}
 
 /* 에이전트 모드: 채팅 화면과 같은 배치 */
-.page#page-agent.active,.am:has(#page-settings.active) #page-agent.active{display:flex;flex-direction:column;overflow:hidden}
+.page#page-agent.active{display:flex;flex-direction:column;overflow:hidden}
 #agentMessages{flex:1;min-height:0;overflow:auto;width:100%;max-width:760px;margin:0 auto;padding:12px 16px}
 #agentStatus{display:none}
 #page-agent .comp textarea{flex:1;width:auto;min-width:0;margin:0;background:none;border:0;resize:none;min-height:44px;padding:10px 12px}
