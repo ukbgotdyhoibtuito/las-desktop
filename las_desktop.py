@@ -391,6 +391,7 @@ NAV_ICONS = {
     "logo": '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
     "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     "update": '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 }
 
@@ -2350,7 +2351,7 @@ class MainWindow(QMainWindow):
         palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
         app.setStyleSheet(build_qss(theme, arrow))
-        for button, key in zip(self.settings_nav, ("look", "settings", "data", "update")):
+        for button, key in zip(self.settings_nav, ("look", "settings", "data", "info")):
             button.setIcon(nav_icon(key, colors["text"]))
         for key in ("image", "library", "models", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
