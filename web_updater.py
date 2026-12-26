@@ -25,7 +25,7 @@ Start-Sleep -Seconds 1
 $backup = Join-Path (Split-Path $Target -Parent) "las-update-backup"
 Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $backup | Out-Null
-$items = @("Local AI Studio.exe", "_internal", "runtime", "webui", "README.md", "build.txt")
+$items = @("Local AI Studio.exe", "_internal", "runtime", "README.md", "build.txt")
 foreach ($item in $items) {
   $old = Join-Path $Target $item
   if (Test-Path $old) {
@@ -38,7 +38,7 @@ try {
     $incoming = Join-Path $Source $item
     if (Test-Path $incoming) { Copy-Item $incoming (Join-Path $Target $item) -Recurse -Force }
   }
-  foreach ($required in @("Local AI Studio.exe", "_internal", "build.txt", "webui/index.html")) {
+  foreach ($required in @("Local AI Studio.exe", "_internal", "build.txt", "_internal/webui/index.html")) {
     if (!(Test-Path (Join-Path $Target $required))) { throw "필수 파일 복사 실패: $required" }
   }
 } catch {
@@ -104,7 +104,7 @@ def _safe_extract(package: zipfile.ZipFile, destination) -> None:
     if corrupt:
         raise RuntimeError(f"업데이트 ZIP 손상: {corrupt}")
     package.extractall(destination)
-    required = (EXE_NAME, "_internal", "build.txt", "webui/index.html", "runtime/llama", "runtime/sd")
+    required = (EXE_NAME, "_internal", "build.txt", "_internal/webui/index.html", "runtime/llama", "runtime/sd")
     missing = [name for name in required if not (destination / name).exists()]
     if missing:
         raise RuntimeError("업데이트 필수 파일이 없습니다: " + ", ".join(missing))

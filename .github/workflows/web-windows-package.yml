@@ -61,7 +61,7 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $bundle "data") | Out-Null
           Copy-Item README.md (Join-Path $bundle "README.md")
           Set-Content -Path (Join-Path $bundle "build.txt") -Value "${{ github.run_number }}"
-          foreach ($required in @("_internal", "webui/index.html", "runtime/llama", "runtime/sd")) {
+          foreach ($required in @("_internal", "_internal/webui/index.html", "runtime/llama", "runtime/sd")) {
             if (!(Test-Path (Join-Path $bundle $required))) { throw "Missing package component: $required" }
           }
       - name: Create and verify ZIP package
@@ -74,7 +74,7 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
           try {
             $entries = @($archive.Entries | ForEach-Object { $_.FullName })
-            foreach ($required in @("Local AI Studio.exe", "build.txt", "webui/index.html")) {
+            foreach ($required in @("Local AI Studio.exe", "build.txt", "_internal/webui/index.html")) {
               if ($entries -notcontains $required) { throw "ZIP missing required entry: $required" }
             }
             foreach ($prefix in @("_internal/", "runtime/llama/", "runtime/sd/")) {
