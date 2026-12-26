@@ -422,6 +422,7 @@ def approval_summary(name: str, args: dict) -> str:
 
 class AgentWorker(QThread):
     activity = Signal(str)
+    thought = Signal(str)
     tool_event = Signal(dict)
     approval_requested = Signal(object)
     completed = Signal(str)
@@ -485,7 +486,7 @@ class AgentWorker(QThread):
         try:
             for step in range(MAX_AGENT_STEPS):
                 if self.cancel_event.is_set():
-                    self.completed.emit("에이전트 작업이 중지되었습니다.")
+                    self.completed.emit("태스크를 중지했습니다.")
                     return
                 self.activity.emit(f"에이전트가 다음 작업을 판단하고 있습니다… ({step + 1}/{MAX_AGENT_STEPS})")
                 message = self._request_completion(messages)
@@ -496,10 +497,13 @@ class AgentWorker(QThread):
                     return
                 assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
                 messages.append(assistant_message)
+                note = content.replace("<think>", "").replace("</think>", "").strip()
+                if note:
+                    self.thought.emit(note[:240])
 
                 for call in tool_calls:
                     if self.cancel_event.is_set():
-                        self.completed.emit("에이전트 작업이 중지되었습니다.")
+                        self.completed.emit("태스크를 중지했습니다.")
                         return
                     tool_count += 1
                     if tool_count > MAX_TOOL_CALLS:
@@ -508,7 +512,7 @@ class AgentWorker(QThread):
                     function = call.get("function") or {}
                     name = function.get("name", "")
                     raw_arguments = function.get("arguments") or "{}"
-                    event = {"id": f"{tool_count}", "label": TOOL_LABELS.get(name, name), "target": "", "state": "running", "note": ""}
+                    event = {"id": f"{tool_count}", "name": name, "label": TOOL_LABELS.get(name, name), "target": "", "state": "running", "note": ""}
                     try:
                         arguments = json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
                         if not isinstance(arguments, dict):
@@ -542,6 +546,8 @@ class AgentWorker(QThread):
                         else:
                             self.tool_event.emit(dict(event))
                             result = execute_tool(name, arguments)
+                        if name == "image_generate" and isinstance(result, dict) and result.get("saved"):
+                            event["image"] = result["saved"]
                     except Exception as exc:
                         result = {"error": str(exc)}
                     if "error" in result:

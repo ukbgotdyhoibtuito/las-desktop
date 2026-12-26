@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 import shutil
@@ -17,7 +18,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from markdown_it import MarkdownIt
 from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (QStyledItemDelegate, 
-    QGraphicsDropShadowEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
     QSplitter, QStackedWidget, QSizePolicy, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget,
@@ -244,6 +245,10 @@ QPlainTextEdit{border-radius:12px;}
 QFrame#Card QLabel#Muted{line-height:1.5;}
 QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
 QListWidget#LibraryGrid{color:@text;}
+QPushButton#TaskHead{background:transparent;border:0;text-align:left;padding:4px 2px;font-size:15px;color:@text;}
+QLabel#TaskText{color:@muted;font-size:14px;background:transparent;}
+QLabel#TaskTarget{color:@muted;font-size:12px;background:transparent;}
+QFrame#TaskLine{background:@border;border:0;}
 QListWidget#LibraryGrid::item{background:transparent;border:0;border-radius:12px;padding:6px;color:@text;}
 QListWidget#LibraryGrid::item:hover{background:@tn;}
 QListWidget#LibraryGrid::item:selected{background:@accSoft2;color:@text;}
@@ -731,6 +736,8 @@ def connect_db() -> sqlite3.Connection:
     """)
     db.commit()
     columns = {row["name"] for row in db.execute("PRAGMA table_info(chats)")}
+    if "timeline" not in {row["name"] for row in db.execute("PRAGMA table_info(messages)")}:
+        db.execute("ALTER TABLE messages ADD COLUMN timeline TEXT NOT NULL DEFAULT ''")
     if "pin" not in columns:
         db.execute("ALTER TABLE chats ADD COLUMN pin INTEGER NOT NULL DEFAULT 0")
     if "folder" not in columns:
@@ -740,6 +747,141 @@ def connect_db() -> sqlite3.Connection:
 
 
 SECRET_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V11a7 7 0 0114 0v10l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><circle cx="9.5" cy="11" r=".6" fill="currentColor"/><circle cx="14.5" cy="11" r=".6" fill="currentColor"/></svg>'
+
+
+TASK_ICONS = {
+    "terminal_run": '<path d="M4 6l5 6-5 6M12 18h8"/>',
+    "image_generate": '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+    "workspace_search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    "memory": '<path d="M6 4h12v16l-6-4-6 4z"/>',
+    "file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/>',
+    "done": '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+    "fail": '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+}
+
+
+class TaskTimeline(QWidget):
+    """제미나이식 진행 타임라인: 생각은 세로선, 도구는 아이콘 줄, 끝나면 접힌다."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.steps: list[dict] = []
+        self.rows: list[QWidget] = []
+        self.running, self.expanded, self.title, self.frame = True, False, "", 0
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 8)
+        box.setSpacing(2)
+        self.head = QPushButton()
+        self.head.setObjectName("TaskHead")
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.head.clicked.connect(lambda checked=False: self.toggle())
+        box.addWidget(self.head)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(0)
+        box.addLayout(self.body)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(420)
+        self.update_head()
+
+    def tick(self) -> None:
+        self.frame += 1
+        self.update_head()
+
+    def toggle(self) -> None:
+        self.expanded = not self.expanded
+        self.refresh()
+
+    def update_head(self) -> None:
+        arrow = "⌄" if self.expanded else "›"
+        if self.running:
+            self.head.setText(f"{'✦' if self.frame % 2 == 0 else '✧'}  생각하는 중…   {arrow}")
+        else:
+            self.head.setText(f"{self.title}   {arrow}")
+
+    def add(self, step: dict) -> None:
+        """같은 key 의 단계는 새 줄을 만들지 않고 바꿔 그린다."""
+        key = step.get("key")
+        index = next((i for i, old in enumerate(self.steps) if key and old.get("key") == key), None)
+        row = self.make_row(step)
+        if index is None:
+            self.steps.append(step)
+            self.rows.append(row)
+            self.body.addWidget(row)
+        else:
+            old, self.rows[index], self.steps[index] = self.rows[index], row, step
+            self.body.insertWidget(index, row)
+            old.hide()
+            old.deleteLater()
+        self.refresh()
+
+    def make_row(self, step: dict) -> QWidget:
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(12)
+        holder = QWidget()
+        holder.setFixedWidth(22)
+        mark = QHBoxLayout(holder)
+        mark.setContentsMargins(0, 0, 0, 0)
+        icon = step.get("icon")
+        if icon:
+            pixmap = QPixmap(36, 36)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8b8f98" '
+                   f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{TASK_ICONS[icon]}</svg>')
+            QSvgRenderer(QByteArray(svg.encode())).render(painter)
+            painter.end()
+            pixmap.setDevicePixelRatio(2)
+            picture = QLabel()
+            picture.setPixmap(pixmap)
+            mark.addWidget(picture, 0, Qt.AlignmentFlag.AlignCenter)
+        else:
+            rule = QFrame()
+            rule.setObjectName("TaskLine")
+            rule.setFixedWidth(2)
+            mark.addWidget(rule, 0, Qt.AlignmentFlag.AlignHCenter)
+        line.addWidget(holder)
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 9, 0, 9)
+        column.setSpacing(2)
+        for value, name in ((step.get("text"), "TaskText"), (step.get("detail"), "TaskTarget")):
+            if value and value != ".":
+                label = QLabel(value)
+                label.setObjectName(name)
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setWordWrap(True)
+                column.addWidget(label)
+        line.addLayout(column, 1)
+        return row
+
+    def refresh(self) -> None:
+        first = max(0, len(self.rows) - 3)
+        for index, row in enumerate(self.rows):
+            visible = self.expanded or (self.running and index >= first)
+            row.setVisible(visible)
+            faded = not self.expanded and self.running and index == first and len(self.rows) > 2
+            if faded:
+                effect = QGraphicsOpacityEffect(row)
+                effect.setOpacity(0.4)
+                row.setGraphicsEffect(effect)
+            else:
+                row.setGraphicsEffect(None)
+        self.update_head()
+
+    def finish(self, title: str, failed: str = "") -> None:
+        self.add({"icon": "fail" if failed else "done", "text": failed or "완료"})
+        self.running, self.title = False, title
+        self.timer.stop()
+        self.refresh()
+
+    def restore(self, title: str, steps: list[dict]) -> None:
+        for step in steps:
+            self.add(step)
+        self.running, self.title = False, title
+        self.timer.stop()
+        self.refresh()
 
 
 class LibraryDelegate(QStyledItemDelegate):
@@ -3421,7 +3563,7 @@ class MainWindow(QMainWindow):
                 self.model_box.setCurrentIndex(index)
         self.clear_messages()
         rows = self.db.execute(
-            "SELECT id,role,content,created FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
+            "SELECT id,role,content,created,timeline FROM messages WHERE chat_id=? ORDER BY id", (self.chat_id,)
         ).fetchall()
         for message in rows:
             names = [
@@ -3431,7 +3573,13 @@ class MainWindow(QMainWindow):
                     (message["id"],),
                 ).fetchall()
             ]
-            self.bubble(message["role"], message["content"], names, message["created"])
+            label = self.bubble(message["role"], message["content"], names, message["created"])
+            if message["timeline"]:
+                saved = json.loads(message["timeline"])
+                timeline = TaskTimeline()
+                label.parentWidget().layout().insertWidget(0, timeline)
+                timeline.restore(saved["title"], saved["steps"])
+                self.show_task_answer(label, message["content"], saved["images"])
         self.navigate("chat")
 
     def show_chat_more(self, item: QListWidgetItem) -> None:
@@ -3490,8 +3638,8 @@ class MainWindow(QMainWindow):
         messages = self.db.execute("SELECT * FROM messages WHERE chat_id=? ORDER BY id", (chat["id"],)).fetchall()
         for message in messages:
             message_id = self.db.execute(
-                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
-                (new_id, message["role"], message["content"], message["created"])).lastrowid
+                "INSERT INTO messages(chat_id,role,content,created,timeline) VALUES(?,?,?,?,?)",
+                (new_id, message["role"], message["content"], message["created"], message["timeline"])).lastrowid
             for row in self.db.execute(
                     "SELECT file_path FROM message_attachments WHERE message_id=?", (message["id"],)).fetchall():
                 # 원본 대화를 지워도 복사본의 첨부가 남도록 파일도 복사한다
@@ -3616,29 +3764,14 @@ class MainWindow(QMainWindow):
             messages = [{**message, "images": []} for message in messages]
         self.send.setText("■")
         if self.agent_mode.isChecked():
-            self.tool_cards = {}
-            self._last_task_activity = ""
-            assistant_layout = self.answer_label.parentWidget().layout()
-            self.task_timeline = QFrame()
-            self.task_timeline.setObjectName("ToolCard")
-            timeline_layout = QVBoxLayout(self.task_timeline)
-            timeline_layout.setContentsMargins(12, 10, 12, 10)
-            timeline_layout.setSpacing(7)
-            self.task_timeline_toggle = QPushButton("◌  작업 진행 중 　⌄")
-            self.task_timeline_toggle.setObjectName("Quiet")
-            self.task_timeline_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.task_timeline_toggle.setCheckable(True)
-            self.task_timeline_toggle.setChecked(True)
-            timeline_layout.addWidget(self.task_timeline_toggle)
-            self.task_timeline_body = QWidget()
-            self.tool_layout = QVBoxLayout(self.task_timeline_body)
-            self.tool_layout.setContentsMargins(5, 0, 0, 0)
-            self.tool_layout.setSpacing(6)
-            timeline_layout.addWidget(self.task_timeline_body)
-            self.task_timeline_toggle.toggled.connect(self.task_timeline_body.setVisible)
-            assistant_layout.insertWidget(0, self.task_timeline)
+            self.task_images = []
+            self.task_title = text[:34] + ("…" if len(text) > 34 else "")
+            self.task_timeline = TaskTimeline()
+            self.answer_label.parentWidget().layout().insertWidget(0, self.task_timeline)
+            self.answer_label.hide()
             self.worker = AgentWorker(messages)
             self.worker.activity.connect(self.agent_activity)
+            self.worker.thought.connect(self.agent_thought)
             self.worker.tool_event.connect(self.agent_tool_event)
             self.worker.approval_requested.connect(self.agent_approval)
             self.worker.completed.connect(self.agent_done)
@@ -3652,16 +3785,14 @@ class MainWindow(QMainWindow):
 
     def agent_activity(self, message: str) -> None:
         self.status.setText(message)
-        if not hasattr(self, "tool_layout") or not hasattr(self, "task_timeline_toggle"):
-            return
-        if message == getattr(self, "_last_task_activity", ""):
-            return
-        self._last_task_activity = message
-        step = QLabel("│  " + message)
-        step.setObjectName("Muted")
-        step.setWordWrap(True)
-        self.tool_layout.addWidget(step)
-        self.task_timeline_toggle.setText("◌  작업 진행 중 　⌄")
+        if message.startswith("에이전트가 다음 작업"):
+            done = len(self.task_timeline.steps)
+            self.task_timeline.add({"key": f"think{done}",
+                                    "text": "작업 결과를 확인하는 중" if done else "요청을 살펴보는 중"})
+            self.scroll_to_bottom()
+
+    def agent_thought(self, note: str) -> None:
+        self.task_timeline.add({"text": " ".join(note.split())})
         self.scroll_to_bottom()
 
     def agent_approval(self, request: ApprovalRequest) -> None:
@@ -3723,56 +3854,57 @@ class MainWindow(QMainWindow):
         request.decide(dialog.exec() == QDialog.DialogCode.Accepted)
 
     def agent_tool_event(self, event: dict) -> None:
-        cards = getattr(self, "tool_cards", None)
-        if cards is None:
-            return
-        card = cards.get(event["id"])
-        if card is None:
-            frame = QFrame()
-            frame.setObjectName("ToolCard")
-            lay = QVBoxLayout(frame)
-            lay.setContentsMargins(14, 9, 14, 9)
-            lay.setSpacing(2)
-            title = QLabel()
-            title.setTextFormat(Qt.TextFormat.RichText)
-            target = QLabel()
-            target.setObjectName("Muted")
-            target.setWordWrap(True)
-            target.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            lay.addWidget(title)
-            lay.addWidget(target)
-            self.tool_layout.addWidget(frame)
-            card = (title, target)
-            cards[event["id"]] = card
-        states = {
-            "running": ("진행 중", "#9099a8"), "waiting": ("승인 대기", "#e0a33c"),
-            "done": ("완료", "#4cc17f"), "error": ("오류", "#ef6b5b"), "denied": ("거절됨", "#ef6b5b"),
-        }
-        text, color = states.get(event.get("state", "running"), states["running"])
-        card[0].setText(
-            f'<span style="color:{color}">●</span>&nbsp;&nbsp;<b>{html.escape(event.get("label", ""))}</b>'
-            f'&nbsp;&nbsp;<span style="color:{color}">{text}</span>')
-        shown = (event.get("target") or "").strip().replace("\n", " ")
-        if len(shown) > 160:
-            shown = shown[:160] + "…"
-        note = event.get("note") or ""
-        card[1].setText(shown + (f"\n{note}" if note else ""))
-        card[1].setVisible(bool(shown or note))
+        name = event.get("name", "")
+        icon = name if name in TASK_ICONS else ("memory" if name.startswith("memory") else "file")
+        state = {"waiting": " · 승인 대기", "error": " · 오류", "denied": " · 거절됨"}.get(event.get("state"), "")
+        detail = " ".join((event.get("target") or "").split())[:140]
+        if event.get("note"):
+            detail = f"{detail}\n{event['note']}".strip()
+        self.task_timeline.add({"key": f"tool{event['id']}", "icon": icon,
+                                "text": event.get("label", name) + state, "detail": detail})
+        if event.get("image") and event["image"] not in self.task_images:
+            self.task_images.append(event["image"])
         self.scroll_to_bottom()
+
+    def show_task_answer(self, label, answer: str, images: list[str]) -> None:
+        """설명 → 만든 이미지 → 이어지는 글 순서로 보여 준다."""
+        paths = [OUTPUT_DIR / Path(name).name for name in images]
+        paths = [path for path in paths if path.is_file()]
+        head, _, rest = answer.partition("\n\n") if paths else (answer, "", "")
+        label.setText(head)
+        label.show()
+        layout = label.parentWidget().layout()
+        index = layout.indexOf(label) + 1
+        for path in paths:
+            picture = QLabel()
+            source = QPixmap(str(path)).scaled(
+                460, 460, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            rounded = QPixmap(source.size())
+            rounded.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(rounded)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(source))
+            painter.drawRoundedRect(rounded.rect(), 14, 14)
+            painter.end()
+            picture.setPixmap(rounded)
+            layout.insertWidget(index, picture)
+            index += 1
+        if rest:
+            layout.insertWidget(index, RichMessageLabel(rest))
+            label.raw_text = answer  # 복사 버튼은 답변 전체를 복사한다
 
     def agent_done(self, answer: str) -> None:
         self.answer = answer
-        if hasattr(self, "tool_layout"):
-            done = QLabel("✓  완료")
-            done.setObjectName("Muted")
-            self.tool_layout.addWidget(done)
-        if hasattr(self, "task_timeline_toggle"):
-            self.task_timeline_toggle.setText("✓  작업 완료 　⌄")
-        self.answer_label.setText(answer)
+        timeline = self.task_timeline
+        timeline.finish(self.task_title)
+        self.show_task_answer(self.answer_label, answer, self.task_images)
         if answer:
+            saved = json.dumps({"title": timeline.title, "steps": timeline.steps, "images": self.task_images},
+                               ensure_ascii=False)
             self.db.execute(
-                "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
-                (self.chat_id, "assistant", answer, time.time()),
+                "INSERT INTO messages(chat_id,role,content,created,timeline) VALUES(?,?,?,?,?)",
+                (self.chat_id, "assistant", answer, time.time(), saved),
             )
             self.db.commit()
         self.send.setText("↑")
@@ -3808,12 +3940,9 @@ class MainWindow(QMainWindow):
 
     def chat_error(self, message: str) -> None:
         self.answer_label.setText(self.answer + "\n\n오류: " + message)
-        if hasattr(self, "task_timeline_toggle") and self.agent_mode.isChecked():
-            failed = QLabel("✕  작업 중 오류: " + message)
-            failed.setObjectName("Muted")
-            failed.setWordWrap(True)
-            self.tool_layout.addWidget(failed)
-            self.task_timeline_toggle.setText("!  작업 중단 　⌄")
+        if isinstance(self.worker, AgentWorker):
+            self.task_timeline.finish("작업을 끝내지 못했어요", "작업 중단")
+            self.answer_label.show()
         self.send.setText("↑")
         self.worker = None
 
@@ -3824,7 +3953,7 @@ class MainWindow(QMainWindow):
             return
         self.worker = None
         signals = ["completed", "failed"]
-        signals += ["activity", "tool_event", "approval_requested"] if isinstance(worker, AgentWorker) else ["token"]
+        signals += ["activity", "thought", "tool_event", "approval_requested"] if isinstance(worker, AgentWorker) else ["token"]
         for name in signals:
             getattr(worker, name).disconnect()
         worker.stop()
@@ -3835,7 +3964,6 @@ class MainWindow(QMainWindow):
             )
             self.db.commit()
         self.answer = ""
-        self.tool_cards = None
         self.send.setText("↑")
         # 스레드가 끝나기 전에 객체가 사라지면 앱이 죽으므로 참조를 잡아 둔다
         self.retired_workers = [w for w in self.retired_workers if w.isRunning()] + [worker]
