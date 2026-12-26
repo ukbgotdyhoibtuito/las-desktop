@@ -6,14 +6,14 @@
 
 > **작성자 표시:** 각 도구는 자신이 새로 추가하거나 크게 수정한 내용에 원한다면 `— GPT`, `— Claude`, `— Muse` 와 같이 작성자를 표시할 수 있습니다. 표시는 선택 사항이며, 문서 전체에 이름을 억지로 붙이거나 기존 내용의 작성자를 추측해 표시하지 않습니다.
 
-> **이 문서의 목적:** 이 앱의 배경, 지금까지의 진행 과정, 앞으로 할 일, 지켜온 원칙을 한곳에 모아 두어 대화 기록을 모르는 사람(또는 다른 AI)도 바로 이어서 작업할 수 있게 하는 인수인계 문서입니다. 기능·실행 방법은 `README.md`, 웹 디자인을 Qt로 옮기는 방법과 웹 UI 미리보기의 디자인 기준은 `UI-GUIDE.md`, 웹 UI 전환 현황은 `WEB-UI-MIGRATION.md` 를 보세요. 웹 쪽 전체 맥락은 `ukbgotdyhoibtuito/service` 레포의 `local-ai-studio/README.md` 에 있습니다.
+> **이 문서의 목적:** 이 앱의 배경, 지금까지의 진행 과정, 앞으로 할 일, 지켜온 원칙을 한곳에 모아 두어 대화 기록을 모르는 사람(또는 다른 AI)도 바로 이어서 작업할 수 있게 하는 인수인계 문서입니다. 기능·실행 방법은 `README.md`, 웹 디자인을 Qt로 옮기는 방법과 웹 UI 미리보기의 디자인 기준은 `UI-GUIDE.md`, 웹 UI 전환 현황은 아래 '웹 UI 전환 인수인계' 절 를 보세요. 웹 쪽 전체 맥락은 `ukbgotdyhoibtuito/service` 레포의 `local-ai-studio/README.md` 에 있습니다.
 
 ## 1. 한눈에 보기
 
 - **무엇:** 웹 **Local AI Studio** 의 데스크톱 버전. Windows x64 포터블 앱(정식 PySide6 + llama.cpp, HTML 웹 UI 미리보기 병행), 로컬 모델로 대화·비전·에이전트 작업을 합니다.
 - **위치:** 웹을 그대로 포팅한 것이 아니라 **웹보다 훨씬 좋은 쪽을 목표로 하는 별도 앱**입니다. 웹에서는 못 하는 것(내 컴퓨터 작업공간의 파일 도구, 터미널 실행, 네이티브 추론 엔진, GPU 가속)을 하는 것이 존재 이유입니다.
 - **원하는 모습:** 디스코드 앱처럼 "프로그램다운" UI/UX, 기본 다크 모드, 웹보다 좋은 성능, 넓은 에이전트 권한(단, 권한은 사용자가 직접 허용해야 함).
-- **구성:** 정식 Qt 앱은 `las_desktop.py`(UI, 약 3,400줄) · `agent_runtime.py`(에이전트 도구·승인) · `engine_runtime.py`(llama.cpp 엔진·모델 다운로드) · `vision_runtime.py`(화면 캡처·이미지 첨부) · `imagegen_runtime.py`(이미지 생성) · `updater.py`(앱 내 업데이트) · `app_icon.py`(브랜드 아이콘). 웹 UI 미리보기는 `web_desktop.py`(pywebview 진입점) · `web_backend.py`(Python 브리지) · `web_agent.py` · `web_imagegen.py` · `web_updater.py` · `engine_core.py`(Qt 비의존 추론 코어) · `webui/`(HTML/CSS/JS). 공통으로 `scripts/`(런타임 준비) · `.github/workflows/windows-package.yml`(정식·미리보기 ZIP 빌드와 Release `build-N` 게시).
+- **구성:** 정식 Qt 앱은 `las_desktop.py`(UI, 약 3,400줄) · `agent_runtime.py`(에이전트 도구·승인) · `engine_runtime.py`(llama.cpp 엔진·모델 다운로드) · `vision_runtime.py`(화면 캡처·이미지 첨부) · `imagegen_runtime.py`(이미지 생성) · `qt_updater.py`(앱 내 업데이트) · `app_icon.py`(브랜드 아이콘). 웹 UI 미리보기는 `web_desktop.py`(pywebview 진입점) · `web_backend.py`(Python 브리지) · `web_agent.py` · `web_imagegen.py` · `web_updater.py` · `web_engine.py`(Qt 비의존 추론 코어) · `webui/`(HTML/CSS/JS). 공통으로 `scripts/`(런타임 준비) · `.github/workflows/windows-package.yml`(정식·미리보기 ZIP 빌드와 Release `build-N` 게시).
 - **데이터 정책:** 모든 데이터는 실행 파일 옆 `data/` 에만 저장(시스템 AppData·Documents·브라우저 저장소로 몰래 옮기지 않음). 쓰기 권한이 없으면 시작을 중단합니다.
 
 ## 2. 왜 만들었나
@@ -36,9 +36,9 @@
 | 12-25 | 오류 점검·수정: 모델이 없으면 시작 실패·모델 실행 불가(`engine_text` 누락), 0.5초 넘는 지연에 채팅 실패, 생성 중 채팅 전환·삭제, 비전 인코더 처리, 끊긴 다운로드 저장, 초기화 실패 처리. 리눅스 offscreen + 가짜 서버로만 확인(Windows 실기 확인 필요). 남은 것: 에이전트 중지는 현재 응답이 끝나야 반영 — Claude |
 | 12-25 | 웹 에이전트 화면을 실측해 UI 재구성: 268px 고정 사이드바(플로팅 폐기), 채팅 버튼 없이 목록 상시 표시, 하단 아이콘 메뉴, 예시 칩, 알약 입력창, 화면 캡처·에이전트 모드는 `＋` 메뉴로. QSS의 `WEB-AGENT` 블록이 최종값 — Claude |
 | 12-25 | 웹과 동일하게: Pretendard 내장(`assets/fonts`), 설정=가운데 대화상자, 라이브러리(모두·이미지·웹페이지·문서, 우클릭 폴더 열기), 모델 관리(모두·설치됨·대화·이미지 생성 탭, `＋ 모델 추가`) — Claude |
-| 12-25 | 앱 내 업데이트(설정 → 업데이트, `updater.py`): 워크플로가 빌드마다 Release `build-N` 게시, 앱이 최신 Release를 받아 `data/`를 빼고 교체 후 재실행. Release 태그 형식과 ZIP 이름을 바꾸면 업데이트가 끊김 — Claude |
+| 12-25 | 앱 내 업데이트(설정 → 업데이트, `qt_updater.py`): 워크플로가 빌드마다 Release `build-N` 게시, 앱이 최신 Release를 받아 `data/`를 빼고 교체 후 재실행. Release 태그 형식과 ZIP 이름을 바꾸면 업데이트가 끊김 — Claude |
 | 12-25 | 코드·HTML 미리보기를 오른쪽 패널로, 이미지 생성 화면 정리와 기본 이미지 모델 카탈로그 5종을 품질·성능 오름차순으로, 설정 대화상자·라이브러리/모델 관리 탭을 웹과 같게 |
-| 12-25~26 | **HTML 웹 UI 미리보기 시작**: Electron/QtWebEngine 없이 pywebview(WebView2) + Python 브리지(`web_desktop.py`·`web_backend.py`·`engine_core.py`·`web_agent.py`·`web_imagegen.py`·`webui/`), 기존 SQLite 대화·설정 재사용, 채팅 스트리밍·모델 관리·이미지 생성/라이브러리·승인 기반 에이전트·화면 캡처·앱 내 업데이트(`web_updater.py`)까지 1차 구현. 워크플로가 미리보기 ZIP도 함께 빌드·게시. 이후 웹 버전 `style.css`를 원본 그대로 쓰고 화면 구조·브랜드(✳ Local AI Studio)를 웹에 맞춤. 기존 Qt 앱 화면은 빌드 103 상태로 되돌려 정식 앱으로 유지. 데이터 초기화·고급 설정·라이브러리 세부와 Windows 실기 검증은 미완료(`WEB-UI-MIGRATION.md`) |
+| 12-25~26 | **HTML 웹 UI 미리보기 시작**: Electron/QtWebEngine 없이 pywebview(WebView2) + Python 브리지(`web_desktop.py`·`web_backend.py`·`web_engine.py`·`web_agent.py`·`web_imagegen.py`·`webui/`), 기존 SQLite 대화·설정 재사용, 채팅 스트리밍·모델 관리·이미지 생성/라이브러리·승인 기반 에이전트·화면 캡처·앱 내 업데이트(`web_updater.py`)까지 1차 구현. 워크플로가 미리보기 ZIP도 함께 빌드·게시. 이후 웹 버전 `style.css`를 원본 그대로 쓰고 화면 구조·브랜드(✳ Local AI Studio)를 웹에 맞춤. 기존 Qt 앱 화면은 빌드 103 상태로 되돌려 정식 앱으로 유지. 데이터 초기화·고급 설정·라이브러리 세부와 Windows 실기 검증은 미완료(아래 '웹 UI 전환 인수인계' 절) |
 
 ## 4. 현재 구현 상태
 
@@ -49,8 +49,8 @@
 사용자가 정해 둔 순서: **라이브러리 → 에이전트 UX → 성능·하드웨어 → 디자인 재정비.** 앞의 세 묶음은 1차 구현이 끝났고 지금은 마지막 단계입니다.
 
 
-- **웹 UI 전환 마무리 (진행 중):** 12-25에 HTML/CSS/JavaScript + Python 백엔드 구조로 웹 UI 미리보기를 시작했습니다(위 타임라인, 상세는 `WEB-UI-MIGRATION.md`). 정식 실행·배포는 아직 Qt 앱이며, 기능 동등성(데이터 초기화·고급 설정·속도 측정·라이브러리 세부)과 Windows 실기 WebView2 검증이 끝나기 전에는 기본 실행 경로를 웹 UI로 바꾸거나 Qt를 제거하지 않습니다. 웹 렌더러 메모리·패키지 크기·UI↔Python 통신량도 실기에서 확인해야 합니다.
-- **실행 시 업데이트 확인 팝업 (계획, 아직 미구현):** 앱을 실행할 때 최신 Release(Qt `qt-build-N`, 웹 UI `web-build-N`)가 있는지 확인하고, 새 빌드가 있으면 업데이트를 추천하는 팝업을 띄웁니다. 지금 있는 설정 → 업데이트(Qt `updater.py`, 웹 UI `web_updater.py`)를 그대로 쓰되, 확인은 실행을 막지 않게 하고 팝업에서 바로 업데이트하거나 나중에 하기로 미룰 수 있게 합니다. 현재는 설정에서 직접 확인하는 방식만 있습니다.
+- **웹 UI 전환 마무리 (진행 중):** 12-25에 HTML/CSS/JavaScript + Python 백엔드 구조로 웹 UI 미리보기를 시작했습니다(위 타임라인, 상세는 아래 '웹 UI 전환 인수인계' 절). 정식 실행·배포는 아직 Qt 앱이며, 기능 동등성(데이터 초기화·고급 설정·속도 측정·라이브러리 세부)과 Windows 실기 WebView2 검증이 끝나기 전에는 기본 실행 경로를 웹 UI로 바꾸거나 Qt를 제거하지 않습니다. 웹 렌더러 메모리·패키지 크기·UI↔Python 통신량도 실기에서 확인해야 합니다.
+- **실행 시 업데이트 확인 팝업 (계획, 아직 미구현):** 앱을 실행할 때 최신 Release(Qt `qt-build-N`, 웹 UI `web-build-N`)가 있는지 확인하고, 새 빌드가 있으면 업데이트를 추천하는 팝업을 띄웁니다. 지금 있는 설정 → 업데이트(Qt `qt_updater.py`, 웹 UI `web_updater.py`)를 그대로 쓰되, 확인은 실행을 막지 않게 하고 팝업에서 바로 업데이트하거나 나중에 하기로 미룰 수 있게 합니다. 현재는 설정에서 직접 확인하는 방식만 있습니다.
 - **디자인 재정비:** Qt 앱은 12-25 웹 에이전트 화면 기준으로 268px 고정 사이드바(플로팅 폐기)·Pretendard 내장·설정 대화상자·라이브러리/모델 관리 탭까지 맞췄고(방법과 값은 `UI-GUIDE.md`), 웹 UI 미리보기는 웹 `style.css` 원본을 그대로 씁니다. 남은 것은 Windows에서 라이트/다크 실화면으로 웹과 나란히 비교해 확인하는 것입니다.
 - **에이전트 스트리밍·모델 전환 속도 개선:** 아직 하지 않음.
 - **미구현으로 명시된 것:** 프로젝트별 독립 컨텍스트, 웹 브라우징 자동화, PDF·영상·오디오 분석, 이미지 편집. 완성된 것으로 표시하지 말 것.
@@ -71,7 +71,7 @@
 
 **사용자가 반복해서 보여 준 기준:** 원본의 실제 값을 가져오기 / 요청한 범위 안에서만 수정(시키지 않은 합치기·구조 변경·삭제 금지) / 같은 줄 컨트롤은 크기를 맞추고 장식은 덜어내기 / 한 묶음이 끝날 때마다 커밋·푸시.
 
-- **웹 UI 전환 진행 (12-25~26):** Electron/QtWebEngine 없이 HTML/CSS/JavaScript + Python 구조를 구현하기 시작함. `web_desktop.py`, `web_backend.py`, `engine_core.py`, `web_agent.py`, `web_imagegen.py`, `web_updater.py`, `webui/` 추가. 기존 SQLite 대화 DB 연동, 모델 검색·다운로드·실행, 채팅 스트리밍, 승인 기반 에이전트, 이미지 생성·라이브러리, 앱 내 업데이트의 1차 UI를 구현하고 웹 `style.css` 원본을 그대로 사용. `run-web.bat` / `setup-web.bat`과 미리보기 ZIP은 별도 시험 진입점이며 기존 정식 Qt 실행·배포는 유지(Qt 화면은 빌드 103 상태로 되돌림). 데이터 초기화·고급 설정 등 기능 동등성과 Windows 실기 검증은 미완료.
+- **웹 UI 전환 진행 (12-25~26):** Electron/QtWebEngine 없이 HTML/CSS/JavaScript + Python 구조를 구현하기 시작함. `web_desktop.py`, `web_backend.py`, `web_engine.py`, `web_agent.py`, `web_imagegen.py`, `web_updater.py`, `webui/` 추가. 기존 SQLite 대화 DB 연동, 모델 검색·다운로드·실행, 채팅 스트리밍, 승인 기반 에이전트, 이미지 생성·라이브러리, 앱 내 업데이트의 1차 UI를 구현하고 웹 `style.css` 원본을 그대로 사용. `run-web.bat` / `setup-web.bat`과 미리보기 ZIP은 별도 시험 진입점이며 기존 정식 Qt 실행·배포는 유지(Qt 화면은 빌드 103 상태로 되돌림). 데이터 초기화·고급 설정 등 기능 동등성과 Windows 실기 검증은 미완료.
 
 ## 7. 작업 규칙
 
@@ -80,3 +80,86 @@
 - 실제 화면 검증은 **Windows** 에서 해야 합니다(Qt는 `run.bat`, 웹 UI는 `run-web.bat` 또는 미리보기 ZIP, 라이트/다크 모두). 리눅스 CI 환경에서는 UI를 눈으로 확인할 수 없으니, 확인하지 못한 변경은 확인하지 못했다고 밝히세요.
 - 배포 빌드는 GitHub Actions의 `qt-windows-package.yml`(Release `qt-build-N`)과 `web-windows-package.yml`(Release `web-build-N`)이 따로 만듭니다. ZIP 이름은 둘 다 `Local-AI-Studio-Windows-x64.zip`입니다.
 - 큰 작업 전에는 다른 AI가 읽어도 이해되는 인수인계 문서를 먼저 쓰는 것을 선호합니다.
+
+## 웹 UI 전환 인수인계
+
+### 목표
+
+Local AI Studio 데스크톱의 **화면만 HTML/CSS/JavaScript로 전환**한다. AI 기능과 로컬 작업은 Python 백엔드가 계속 담당한다.
+
+- Electron 사용 금지: 앱 용량을 키우지 않는다.
+- QtWebEngine 사용 금지.
+- Windows 화면 컨테이너는 pywebview + PC에 설치된 Microsoft Edge WebView2 Runtime.
+- 프론트엔드: 일반 HTML/CSS/JavaScript. 불필요한 프레임워크·빌드 도구를 추가하지 않는다.
+- 백엔드: Python. 기존 로컬 엔진과 데이터 구조를 최대한 재사용한다.
+- 사용자의 데이터는 계속 앱 폴더 안 `data/`에 보관한다.
+
+핵심은 기술 스택을 더 늘리는 것이 아니라, 기존 앱 기능을 유지하면서 UI를 단계적으로 교체하는 것이다.
+
+### 현재 코드 구조
+
+| 파일 | 역할 |
+|---|---|
+| `web_desktop.py` | pywebview 앱 진입점 |
+| `web_backend.py` | JavaScript에서 호출하는 Python API, 작업·이벤트·DB 관리 |
+| `web_engine.py` | 웹 UI에서 재사용하는 Qt 비의존 로컬 추론 코어 |
+| `web_imagegen.py` | 웹 UI용 이미지 생성 기능 |
+| `web_agent.py` | Qt 시그널 없이 동작하는 에이전트 런타임 |
+| `web_updater.py` | 웹 UI 버전의 앱 내 업데이트 (최신 Release 확인·다운로드·교체, `data/` 유지) |
+| `webui/index.html` | 화면 구조 |
+| `webui/style.css` | 화면 스타일 |
+| `webui/app.js` | 프론트엔드 동작 |
+| `requirements-web.txt` | 웹 UI 전용 의존성 |
+| `setup-web.bat`, `run-web.bat` | 웹 UI 실험 환경 설치·실행 |
+
+웹 UI는 기존 `data/studio.sqlite3`를 재사용한다. 기존 Qt 런타임 파일은 웹 UI 경로에서 직접 import하지 않도록 분리했다. Electron이나 QtWebEngine은 추가하지 않았다.
+
+### 현재 구현된 웹 UI 기능
+
+- 채팅 및 스트리밍 응답, Markdown 표시
+- 기존 SQLite 대화 기록 읽기·저장
+- 모델 검색·다운로드·실행·삭제
+- 이미지 생성 및 결과 라이브러리
+- 승인 기반 에이전트 UI와 Python 런타임
+- 사용자가 직접 선택하는 화면 공유 및 영역 캡처
+- 기본 설정과 테마
+- 앱 내 업데이트 UI (설정 → 업데이트 확인, `web_updater.py`로 최신 Release를 받아 `data/`를 빼고 교체 후 재실행)
+
+### 아직 미완료인 항목
+
+- 앱 데이터 전체 초기화
+- 고급 설정 및 속도 측정
+- 라이브러리의 전체 상호작용과 세부 동작
+- Windows 실기에서 WebView2 실행·화면·기능 검증
+- 기존 Qt 앱과의 기능 동등성 확인
+
+### 검증 현황
+
+- Python 소스 컴파일 및 JavaScript 구문 검사 통과.
+- GitHub Actions Windows 빌드에서 기존 포터블 앱과 웹 UI 미리보기 ZIP 생성 성공.
+- 위 CI 성공은 패키징 성공을 의미할 뿐, 실제 Windows PC에서 실행·사용성·기능 동등성을 검증했다는 뜻은 아니다.
+- 실제 Windows 실기 검증은 아직 완료되지 않았다.
+
+웹 UI 미리보기는 `run-web.bat`으로 실행한다. 현재 정식 실행 파일과 정식 배포는 기존 Qt UI를 유지한다.
+
+### Claude 작업 규칙
+
+1. **작업 범위를 작게 유지한다.** 요청받지 않은 구조 개편, 새 프레임워크 도입, 파일 대량 분리·통합을 하지 않는다.
+2. 우선 현재 코드를 읽고 실제 구현 상태를 확인한다. 문서만 보고 기능이 있다고 가정하지 않는다.
+3. 기존 Qt 앱을 망가뜨리지 않는다. 웹 UI의 기능 동등성과 Windows 검증이 끝나기 전에는 기본 실행 경로나 정식 배포를 웹 UI로 바꾸지 않는다.
+4. 기존 데이터베이스와 앱 폴더 내부 데이터 저장 정책을 유지한다. 기존 사용자 데이터를 초기화하거나 임의로 옮기지 않는다.
+5. Python 백엔드에서 경로·입력값·파일 작업을 검증한다. 에이전트의 파일 변경, 삭제, 터미널 실행, 메모리 쓰기, 이미지 생성 승인 절차를 약화하지 않는다.
+6. Electron, QtWebEngine, 불필요한 런타임 또는 대형 의존성을 추가하지 않는다.
+7. 기능을 수정하면 관련 Python 컴파일, JavaScript 구문 검사, CI 빌드를 확인한다. 실제 실행하지 않은 항목은 검증 완료라고 쓰지 않는다.
+8. 한 번에 큰 변경을 밀어 넣지 말고, 작고 검증 가능한 단위로 진행한다. 문제 발생 시 원인을 먼저 좁힌다.
+9. 사용자가 요청하지 않은 브랜치를 만들지 않는다. `main`에서 작업한다.
+10. 문서는 이 파일과 기존 README를 기준으로 필요한 부분만 갱신한다. 같은 내용을 설명하는 새 문서를 중복 생성하지 않는다.
+
+### 다음 작업 우선순위
+
+1. 현재 웹 UI를 실행해 화면과 기존 기능을 확인하고, 웹 버전 Local AI Studio의 최신 디자인과 차이가 큰 부분을 정리한다.
+2. 빠진 기능 중 데이터 초기화·고급 설정·라이브러리 기능을 기존 Python 기능과 연결한다.
+3. 기능별 검증을 마친 뒤 Windows 실기에서 WebView2와 포터블 데이터 저장을 확인한다.
+4. 모든 기능이 확인된 뒤에만 정식 실행 경로 전환과 Qt UI 제거를 검토한다.
+
+**주의:** 지금 단계는 전체 앱을 새로 만드는 작업이 아니다. 이미 추가된 HTML 프론트엔드와 Python 브리지를 안정화하고, 빠진 기능을 채우는 작업이다.

@@ -8,7 +8,7 @@ on:
       - "web_desktop.py"
       - "web_updater.py"
       - "web_backend.py"
-      - "engine_core.py"
+      - "web_engine.py"
       - "web_imagegen.py"
       - "web_agent.py"
       - "requirements-web.txt"
@@ -45,7 +45,7 @@ jobs:
           python -m pip install -r requirements-web.txt pyinstaller
       - name: Compile Local AI Studio application sources
         run: |
-          python -m py_compile web_desktop.py web_backend.py web_agent.py engine_core.py web_imagegen.py web_updater.py
+          python -m py_compile web_desktop.py web_backend.py web_agent.py web_engine.py web_imagegen.py web_updater.py
           node --check webui/app.js
       - name: Build Local AI Studio desktop application
         run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico --add-data "webui;webui" --add-data "assets/fonts;webui/fonts" --add-data "assets/fonts;assets/fonts" --collect-all webview --collect-all pythonnet --collect-all clr_loader web_desktop.py

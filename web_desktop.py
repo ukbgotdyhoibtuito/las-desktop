@@ -10,7 +10,7 @@ from pathlib import Path
 import webview
 
 import web_updater
-from engine_core import DATA
+from web_engine import DATA
 from web_backend import DesktopAPI
 
 

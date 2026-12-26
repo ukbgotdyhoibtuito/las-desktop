@@ -9,7 +9,7 @@ import sys
 import urllib.request
 import zipfile
 from pathlib import PurePosixPath
-from engine_core import APP_ROOT, TEMP_DIR
+from web_engine import APP_ROOT, TEMP_DIR
 
 RELEASES_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases?per_page=100"
 RELEASE_PREFIX = "web-build-"

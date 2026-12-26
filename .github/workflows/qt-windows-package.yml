@@ -10,7 +10,7 @@ on:
       - "agent_runtime.py"
       - "vision_runtime.py"
       - "imagegen_runtime.py"
-      - "updater.py"
+      - "qt_updater.py"
       - "app_icon.py"
       - "requirements.txt"
       - "assets/**"
@@ -41,7 +41,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
       - name: Compile Qt application sources
-        run: python -m py_compile las_desktop.py engine_runtime.py agent_runtime.py vision_runtime.py imagegen_runtime.py updater.py
+        run: python -m py_compile las_desktop.py engine_runtime.py agent_runtime.py vision_runtime.py imagegen_runtime.py qt_updater.py
       - name: Build portable Qt application
         run: pyinstaller --noconfirm --clean --windowed --onedir --name "Local AI Studio" --icon assets/app.ico --add-data "assets/fonts;assets/fonts" las_desktop.py
       - name: Bundle runtimes

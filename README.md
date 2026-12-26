@@ -24,7 +24,7 @@ Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그
 - 코드·HTML 미리보기를 오른쪽 패널로 표시(모달 아님)
 - 라이브러리(모두·이미지·웹페이지·문서 탭, 첨부·캡처 이미지와 에이전트 작업공간 파일 미리보기, 우클릭으로 폴더 열기)
 - 모델 관리(모두·설치됨·대화·이미지 생성 탭, `＋ 모델 추가`)
-- 설정 대화상자(화면·성능·데이터·업데이트 탭)와 앱 내 업데이트(설정 → 업데이트에서 최신 Release(Qt는 `qt-build-N`, 웹 UI는 `web-build-N`)을 받아 `data/`를 빼고 교체 후 재실행, `updater.py`)
+- 설정 대화상자(화면·성능·데이터·업데이트 탭)와 앱 내 업데이트(설정 → 업데이트에서 최신 Release(Qt는 `qt-build-N`, 웹 UI는 `web-build-N`)을 받아 `data/`를 빼고 교체 후 재실행, `qt_updater.py`)
 - OpenAI 호환 스트리밍 채팅
 - 대화 저장 및 기록 복원
 - 다크·라이트 테마
@@ -102,6 +102,6 @@ Qt 화면을 HTML/CSS/JavaScript로 교체하는 작업이 진행 중입니다. 
 3. `setup-web.bat`을 실행해 웹 UI 전용 가상환경과 로컬 엔진 런타임을 준비합니다.
 4. `run-web.bat`을 실행합니다.
 
-웹 UI 전용 Python 의존성은 `requirements-web.txt`(pywebview·markdown-it-py)에 분리되어 있으며, 프론트엔드는 `webui/`, 진입점은 `web_desktop.py`, Python 브리지는 `web_backend.py`, 에이전트는 `web_agent.py`, 이미지 생성은 `web_imagegen.py`, 업데이트는 `web_updater.py`, 순수 Python 추론 코어는 `engine_core.py`에 있습니다. 이 경로는 PySide6를 UI나 백엔드 의존성으로 사용하지 않습니다. 화면은 시스템 WebView2 Runtime으로 렌더링하며 Electron이나 QtWebEngine을 앱에 번들하지 않습니다. 전환 현황과 규칙은 `WEB-UI-MIGRATION.md`를 보세요.
+웹 UI 전용 Python 의존성은 `requirements-web.txt`(pywebview·markdown-it-py)에 분리되어 있으며, 프론트엔드는 `webui/`, 진입점은 `web_desktop.py`, Python 브리지는 `web_backend.py`, 에이전트는 `web_agent.py`, 이미지 생성은 `web_imagegen.py`, 업데이트는 `web_updater.py`, 순수 Python 추론 코어는 `web_engine.py`에 있습니다. 이 경로는 PySide6를 UI나 백엔드 의존성으로 사용하지 않습니다. 화면은 시스템 WebView2 Runtime으로 렌더링하며 Electron이나 QtWebEngine을 앱에 번들하지 않습니다. 전환 현황과 규칙은 `PROJECT-CONTEXT.md`를 보세요.
 
 현재 미리보기에는 채팅 스트리밍, 기존 SQLite 대화 기록, Markdown 렌더링, 모델 검색·다운로드·실행·삭제, 이미지 생성·결과 라이브러리, 승인 기반 에이전트, 사용자가 직접 선택하는 화면 영역 캡처, 기본 설정(테마·컨텍스트·최대 토큰·temperature)과 앱 내 업데이트(설정 → 업데이트 확인, `web_updater.py`)가 들어 있습니다. 화면은 웹 버전 `style.css`를 원본 그대로 쓰고(`webui/style.css` 뒤쪽 데스크톱 전용 보충 블록만 추가) 구조를 웹 에이전트 화면에 맞췄으며, 브랜드 표기는 웹과 같은 "✳ Local AI Studio"입니다. 제목 표시줄 색을 테마에 맞추고, 받은 ZIP의 DLL 차단 표시를 앱 자체 파일에 한해 풀어 실행되게 합니다. 데이터 초기화, 고급 설정·속도 측정, 일부 라이브러리 기능은 아직 이전되지 않았고, Windows 실기 검증도 끝나지 않았습니다. 이 미리보기는 기능 동등성 및 Windows 실기 검증이 끝날 때까지 정식 실행 파일을 대체하지 않습니다.

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-from engine_core import DATA, LOG_DIR, TEMP_DIR, APP_ROOT, runtime_environment
+from web_engine import DATA, LOG_DIR, TEMP_DIR, APP_ROOT, runtime_environment
 
 IMAGE_MODEL_DIR = DATA / "image_models"
 OUTPUT_DIR = DATA / "outputs"

@@ -17,7 +17,7 @@ import uuid
 from markdown_it import MarkdownIt
 from pathlib import Path
 
-import engine_core as engine
+import web_engine as engine
 import web_imagegen as imagegen
 from web_agent import AgentRunner
 

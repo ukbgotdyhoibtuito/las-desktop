@@ -28,7 +28,7 @@ from engine_runtime import (
     prepare_storage,
 )
 from agent_runtime import SKIP_DIRECTORIES, TEXT_EXTENSIONS, ApprovalRequest, AgentWorker, WORKSPACE
-from updater import UpdateCheckWorker, UpdateDownloadWorker, can_update, current_build, launch_apply
+from qt_updater import UpdateCheckWorker, UpdateDownloadWorker, can_update, current_build, launch_apply
 from imagegen_runtime import (
     IMAGE_CATALOG, IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES, OUTPUT_DIR, ImageGenWorker, default_params,
     engine_available, list_image_models, pick_image_file,

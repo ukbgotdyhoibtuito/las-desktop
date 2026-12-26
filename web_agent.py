@@ -13,7 +13,7 @@ import urllib.error
 from pathlib import Path, PureWindowsPath
 
 
-from engine_core import API_BASE, DATA, LOCAL_OPENER, build_api_messages, runtime_environment, trim_messages
+from web_engine import API_BASE, DATA, LOCAL_OPENER, build_api_messages, runtime_environment, trim_messages
 
 WORKSPACE = DATA / "workspace"
 MAX_READ_BYTES = 512 * 1024
