@@ -1026,7 +1026,9 @@ class MainWindow(QMainWindow):
         self.status.hide()
         top_row.addWidget(self.status)
         top_row.addStretch(1)
-        page_layout.addWidget(top)  # 웹처럼 본문 폭이 아니라 화면 왼쪽 위에 둔다
+        # 모델 선택 행은 채팅 본문과 같은 중앙 컬럼에 둔다.
+        # 화면 왼쪽 가장자리에 따로 붙어 보이던 웹/Qt 간 배치 차이를 없앤다.
+        layout.addWidget(top)
         page_layout.addLayout(outer, 1)
 
         self.chat_header = QWidget()
@@ -1634,7 +1636,8 @@ class MainWindow(QMainWindow):
         self.img_status.setWordWrap(True)
         prompt_box.addWidget(self.img_status)
         prompt_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        workspace.addWidget(prompt_card, 0, 1, Qt.AlignmentFlag.AlignTop)
+        # 웹 버전의 작업 흐름처럼 입력·설정은 왼쪽, 결과 미리보기는 오른쪽.
+        workspace.addWidget(prompt_card, 0, 0, Qt.AlignmentFlag.AlignTop)
 
         result_card, result_box = self.card("생성 결과")
         self.img_view = QLabel("생성된 이미지가 여기에 표시됩니다")
@@ -1649,7 +1652,7 @@ class MainWindow(QMainWindow):
         self.img_result_save.clicked.connect(self.save_generated_image)
         result_box.addWidget(self.img_result_save, 0, Qt.AlignmentFlag.AlignRight)
         result_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        workspace.addWidget(result_card, 0, 0, Qt.AlignmentFlag.AlignTop)
+        workspace.addWidget(result_card, 0, 1, Qt.AlignmentFlag.AlignTop)
 
         layout.addLayout(workspace)
         return page
@@ -1973,7 +1976,8 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout()
         dialog = QFrame()
         dialog.setObjectName("Dialog")
-        dialog.setMaximumSize(900, 720)
+        # 웹 설정 dialog.mdl의 최대 폭·높이와 동일한 콘텐츠 영역을 유지한다.
+        dialog.setMaximumSize(780, 680)
         column.addStretch(1)
         column.addWidget(dialog, 100)
         column.addStretch(1)
@@ -2003,7 +2007,7 @@ class MainWindow(QMainWindow):
         outer.addLayout(body, 1)
         rail = QFrame()
         rail.setObjectName("SettingsRail")
-        rail.setFixedWidth(220)
+        rail.setFixedWidth(176)
         rail_layout = QVBoxLayout(rail)
         rail_layout.setContentsMargins(10, 12, 10, 12)
         rail_layout.setSpacing(1)
