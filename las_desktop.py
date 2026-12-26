@@ -3175,7 +3175,9 @@ class MainWindow(QMainWindow):
             longest = max((metrics.horizontalAdvance(line) for line in text.split("\n")), default=0)
             if attachments:
                 longest = max(longest, *(metrics.horizontalAdvance(f"📎 {name}") for name in attachments))
-            frame.setFixedWidth(min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
+            # 긴 질문도 현재 채팅 뷰포트 안에서 줄바꿈되게 제한해 가로 스크롤이 생기지 않도록 한다.
+            available_width = max(1, self.scroll.viewport().width() - 24)
+            frame.setFixedWidth(min(623, available_width, longest + 42))
             row_layout.addStretch(1)
             row_layout.addWidget(frame)
             self.user_count += 1
