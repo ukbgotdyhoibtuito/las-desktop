@@ -1198,15 +1198,9 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout()
         header.setContentsMargins(0, 6, 0, 10)
         header.setSpacing(10)
-        title_box = QVBoxLayout()
-        title_box.setSpacing(3)
         title = QLabel("라이브러리")
         title.setObjectName("H2")
-        title_box.addWidget(title)
-        subtitle = QLabel("생성한 이미지와 첨부파일, 작업공간 파일을 모아봅니다.")
-        subtitle.setObjectName("Muted")
-        title_box.addWidget(subtitle)
-        header.addLayout(title_box)
+        header.addWidget(title)
         header.addStretch(1)
         toggle = QFrame()
         toggle.setObjectName("Toggle")
@@ -1234,12 +1228,6 @@ class MainWindow(QMainWindow):
         self.lib_search.setFixedSize(240, 38)
         self.lib_search.textChanged.connect(self.filter_library)
         header.addWidget(self.lib_search)
-        refresh = QPushButton("↻")
-        refresh.setObjectName("Quiet")
-        refresh.setFixedSize(38, 38)
-        refresh.setToolTip("라이브러리 새로고침")
-        refresh.clicked.connect(self.refresh_library)
-        header.addWidget(refresh)
         root.addLayout(header)
 
         tab_row = QHBoxLayout()
@@ -1267,7 +1255,7 @@ class MainWindow(QMainWindow):
         self.lib_content = QWidget()
         content = QHBoxLayout(self.lib_content)
         content.setContentsMargins(0, 0, 0, 12)
-        content.setSpacing(16)
+        content.setSpacing(12)
         self.lib_images = QListWidget()
         self.lib_images.setObjectName("LibraryGrid")
         self.lib_images.setMovement(QListWidget.Movement.Static)
@@ -1276,12 +1264,12 @@ class MainWindow(QMainWindow):
         self.lib_images.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
         self.lib_images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.lib_images.customContextMenuRequested.connect(self.library_menu)
-        content.addWidget(self.lib_images, 7)
+        content.addWidget(self.lib_images, 3)
         self.lib_preview = QPlainTextEdit()
         self.lib_preview.setObjectName("LibraryPreview")
         self.lib_preview.setReadOnly(True)
         self.lib_preview.hide()
-        content.addWidget(self.lib_preview, 4)
+        content.addWidget(self.lib_preview, 2)
         root.addWidget(self.lib_content, 1)
         for button in page.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1299,7 +1287,7 @@ class MainWindow(QMainWindow):
         outer = QHBoxLayout(page)
         outer.setContentsMargins(26, 6, 26, 0)
         content = QWidget()
-        content.setMaximumWidth(1200)
+        content.setMaximumWidth(1100)
         outer.addStretch(1)
         outer.addWidget(content, 100)
         outer.addStretch(1)
@@ -1487,7 +1475,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(26, 0, 26, 0)
         outer.addStretch(1)
         column = QWidget()
-        column.setMaximumWidth(1200)
+        column.setMaximumWidth(1100)
         outer.addWidget(column, 100)
         outer.addStretch(1)
         layout = QVBoxLayout(column)
@@ -1580,7 +1568,7 @@ class MainWindow(QMainWindow):
 
     # ---- 이미지 생성 ----
     def image_screen(self) -> QWidget:
-        page, layout = self.page_shell("이미지 생성", "프롬프트와 생성 옵션을 설정하고 결과를 확인합니다.", scroll=True)
+        page, layout = self.page_shell("이미지 생성", "", scroll=True)
         self.img_worker = None
         self.img_dl = None
 
@@ -1825,15 +1813,9 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout()
         header.setContentsMargins(0, 6, 0, 10)
         header.setSpacing(12)
-        title_box = QVBoxLayout()
-        title_box.setSpacing(3)
         title = QLabel("모델 관리")
         title.setObjectName("H2")
-        title_box.addWidget(title)
-        subtitle = QLabel("대화와 이미지 생성에 사용할 모델을 관리합니다.")
-        subtitle.setObjectName("Muted")
-        title_box.addWidget(subtitle)
-        header.addLayout(title_box)
+        header.addWidget(title)
         header.addStretch(1)
         self.model_summary = QLabel("")
         self.model_summary.setObjectName("Count")
@@ -1850,7 +1832,7 @@ class MainWindow(QMainWindow):
         self.model_section_group = QButtonGroup(self)
         self.model_section_buttons = {}
         self.model_filter = "all"
-        for key, label in (("all", "모두"), ("installed", "설치됨"), ("chat", "대화"), ("image", "이미지 생성"), ("add", "모델 추가")):
+        for key, label in (("all", "모두"), ("installed", "설치됨"), ("chat", "대화"), ("image", "이미지 생성")):
             button = QPushButton(label)
             button.setObjectName("Tab")
             button.setCheckable(True)
