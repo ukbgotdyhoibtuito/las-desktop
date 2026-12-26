@@ -1957,7 +1957,62 @@ class MainWindow(QMainWindow):
         get_box.addLayout(file_row)
         download_layout.addWidget(get_card)
         download_layout.addStretch(1)
-        self.model_section_stack.addWidget(download_page)
+        self.model_add_overlay = QWidget(self.centralWidget())
+        self.model_add_overlay.setObjectName("Overlay")
+        self.model_add_overlay.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.model_add_overlay.hide()
+        overlay_layout = QHBoxLayout(self.model_add_overlay)
+        overlay_layout.setContentsMargins(20, 20, 20, 20)
+        dialog_column = QVBoxLayout()
+        dialog_column.setContentsMargins(0, 0, 0, 0)
+        dialog_column.addStretch(1)
+        dialog = QFrame()
+        dialog.setObjectName("Dialog")
+        dialog.setMinimumSize(560, 400)
+        dialog.setMaximumSize(760, 600)
+        dialog_column.addWidget(dialog, 100)
+        dialog_column.addStretch(1)
+        overlay_layout.addStretch(1)
+        overlay_layout.addLayout(dialog_column, 100)
+        overlay_layout.addStretch(1)
+
+        dialog_layout = QVBoxLayout(dialog)
+        dialog_layout.setContentsMargins(1, 1, 1, 1)
+        dialog_layout.setSpacing(0)
+        dialog_head = QFrame()
+        dialog_head.setObjectName("DialogHead")
+        dialog_head.setFixedHeight(58)
+        dialog_head_row = QHBoxLayout(dialog_head)
+        dialog_head_row.setContentsMargins(20, 0, 14, 0)
+        dialog_title = QLabel("모델 추가")
+        dialog_title.setObjectName("DialogTitle")
+        dialog_head_row.addWidget(dialog_title)
+        dialog_head_row.addStretch(1)
+        dialog_close = QPushButton("✕")
+        dialog_close.setObjectName("Close")
+        dialog_close.clicked.connect(self.close_model_add_dialog)
+        dialog_head_row.addWidget(dialog_close)
+        dialog_layout.addWidget(dialog_head)
+
+        dialog_body = QWidget()
+        dialog_body_layout = QVBoxLayout(dialog_body)
+        dialog_body_layout.setContentsMargins(20, 16, 20, 18)
+        dialog_body_layout.setSpacing(10)
+        description = QLabel("Hugging Face에서 대화용 GGUF 모델을 검색하거나 저장소 주소를 입력하세요.")
+        description.setObjectName("Muted")
+        description.setWordWrap(True)
+        dialog_body_layout.addWidget(description)
+        self.add_progress = QProgressBar()
+        self.add_progress.setRange(0, 100)
+        self.add_progress.setTextVisible(False)
+        self.add_progress.hide()
+        self.add_progress_text = QLabel("")
+        self.add_progress_text.setObjectName("Muted")
+        self.add_progress_text.hide()
+        dialog_body_layout.addWidget(self.add_progress)
+        dialog_body_layout.addWidget(self.add_progress_text)
+        dialog_body_layout.addWidget(download_page, 1)
+        dialog_layout.addWidget(dialog_body, 1)
 
         layout.addWidget(self.model_section_stack, 1)
         for button in page.findChildren(QPushButton):
@@ -2223,9 +2278,13 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "settings_page"):
             self.settings_page.setGeometry(self.centralWidget().rect())
+        if hasattr(self, "model_add_overlay"):
+            self.model_add_overlay.setGeometry(self.centralWidget().rect())
 
     def navigate(self, key: str) -> None:
         pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
+        if hasattr(self, "model_add_overlay"):
+            self.close_model_add_dialog()
         if key == "settings":
             self.nav_buttons[key].setChecked(True)
             self.settings_page.setGeometry(self.centralWidget().rect())
@@ -2350,14 +2409,16 @@ class MainWindow(QMainWindow):
                 return path.name
         return ""
 
+    def close_model_add_dialog(self) -> None:
+        if hasattr(self, "model_add_overlay"):
+            self.model_add_overlay.hide()
+
     def show_model_tab(self, key: str) -> None:
         if key == "add":
-            checked = self.model_section_group.checkedButton()
-            if checked:
-                self.model_section_group.setExclusive(False)
-                checked.setChecked(False)
-                self.model_section_group.setExclusive(True)
-            self.model_section_stack.setCurrentIndex(2)
+            self.model_add_overlay.setGeometry(self.centralWidget().rect())
+            self.model_add_overlay.show()
+            self.model_add_overlay.raise_()
+            self.repo_input.setFocus()
             return
         self.model_section_buttons[key].setChecked(True)
         self.model_filter = key
@@ -2545,34 +2606,44 @@ class MainWindow(QMainWindow):
         if self.download_worker and self.download_worker.isRunning():
             return
         self.download_button.setEnabled(False)
-        self.progress.setVisible(True)
-        self.progress.setValue(0)
+        progress, _ = self.model_progress_widgets()
+        progress.setVisible(True)
+        progress.setValue(0)
         self.show_progress_text("다운로드를 준비하고 있습니다…")
         self.download_worker = ModelDownloadWorker(repo, filename)
         self.download_worker.progress.connect(self.download_progress)
         self.download_worker.completed.connect(self.download_finished)
         self.download_worker.start()
 
+    def model_progress_widgets(self):
+        """모델 추가 팝업이 열려 있으면 팝업 안의 진행 표시를 사용한다."""
+        if getattr(self, "model_add_overlay", None) is not None and self.model_add_overlay.isVisible():
+            return self.add_progress, self.add_progress_text
+        return self.progress, self.progress_text
+
     def show_progress_text(self, text: str) -> None:
         """진행 안내는 할 말이 있을 때만 보인다 (평소엔 숨김)."""
-        self.progress_text.setText(text)
-        self.progress_text.setVisible(bool(text))
+        _, label = self.model_progress_widgets()
+        label.setText(text)
+        label.setVisible(bool(text))
 
     def download_progress(self, percent: int, message: str) -> None:
-        self.progress.setVisible(True)
+        progress, _ = self.model_progress_widgets()
+        progress.setVisible(True)
         if percent < 0:
-            self.progress.setRange(0, 0)
+            progress.setRange(0, 0)
         else:
-            self.progress.setRange(0, 100)
-            self.progress.setValue(percent)
+            progress.setRange(0, 100)
+            progress.setValue(percent)
         self.show_progress_text(message)
 
     def download_finished(self, ok: bool, message: str, path: str) -> None:
         self.download_button.setEnabled(True)
-        QTimer.singleShot(1500, lambda: self.progress.setVisible(False))
-        self.progress.setRange(0, 100)
+        progress, _ = self.model_progress_widgets()
+        QTimer.singleShot(1500, lambda p=progress: p.setVisible(False))
+        progress.setRange(0, 100)
         if ok:
-            self.progress.setValue(100)
+            progress.setValue(100)
             self.show_progress_text(message)
             self.refresh_models()
         else:
