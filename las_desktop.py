@@ -34,6 +34,7 @@ from imagegen_runtime import (
     engine_available, list_image_models, pick_image_file,
 )
 from app_icon import make_brand_icon
+from desktop_shortcut import ensure_desktop_shortcut
 from vision_runtime import ScreenCaptureOverlay, import_image
 
 # 색은 웹 버전 Local AI Studio(local-ai-studio.html)의 :root 값을 그대로 가져왔다.
@@ -3434,6 +3435,7 @@ def main() -> int:
         QMessageBox.critical(None, "Local AI Studio", str(exc))
         return 2
     app = QApplication(sys.argv)
+    ensure_desktop_shortcut()
     load_fonts()
     database = connect_db()
     engine = LocalEngine()

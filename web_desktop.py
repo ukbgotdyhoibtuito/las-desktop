@@ -11,6 +11,7 @@ from pathlib import Path
 import webview
 
 import web_updater
+from desktop_shortcut import ensure_desktop_shortcut
 from web_engine import DATA
 from web_backend import DesktopAPI
 
@@ -120,6 +121,7 @@ class AppAPI(DesktopAPI):
 
 def main():
     unblock_own_files()
+    ensure_desktop_shortcut()
     reset_marker = DATA / ".reset-webview-on-next-start"
     if reset_marker.is_file():
         try:
