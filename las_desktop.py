@@ -340,7 +340,7 @@ QPushButton#PlusItem QLabel#PlusTitle{font-size:14px;font-weight:600;}
 QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
 QLabel#LibraryTitle{font-size:16.5pt;font-weight:700;}
 QLabel#LibrarySubtitle{color:@muted;font-size:9.75pt;}
-QLabel#NavSoonTag{background:@tn;border:0;border-radius:99px;padding:2px 7px;color:@muted;font-size:8pt;font-weight:500;}
+QLabel#NavSoonTag{background:@tn;border:0;border-radius:8px;padding:2px 7px;color:@muted;font-size:8pt;font-weight:500;}
 QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
 QPushButton#More:hover{color:@text;}
 QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
@@ -974,7 +974,6 @@ class MainWindow(QMainWindow):
         wrap_layout.addWidget(self.history)
         side.addWidget(self.history_wrap, 1)
 
-        side.addWidget(nav_button("image", "이미지 생성"))
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
         connector_row = QFrame()
@@ -989,8 +988,10 @@ class MainWindow(QMainWindow):
         connector_layout.addWidget(connector_button, 1)
         connector_tag = QLabel("준비중")
         connector_tag.setObjectName("NavSoonTag")
-        connector_layout.addWidget(connector_tag)
+        connector_layout.addWidget(connector_tag, 0, Qt.AlignmentFlag.AlignVCenter)
+        connector_row.setStyleSheet("QFrame#NavSoon{background:transparent;border:0;}")
         side.addWidget(connector_row)
+        side.addWidget(nav_button("image", "이미지 생성"))
         divider = QFrame()
         divider.setObjectName("Divider")
         side.addWidget(divider)
@@ -1055,9 +1056,9 @@ class MainWindow(QMainWindow):
         self.status.hide()
         top_row.addWidget(self.status)
         top_row.addStretch(1)
-        # 모델 선택 행은 채팅 본문과 같은 중앙 컬럼에 둔다.
-        # 화면 왼쪽 가장자리에 따로 붙어 보이던 웹/Qt 간 배치 차이를 없앤다.
-        layout.addWidget(top)
+        # 웹처럼 모델 선택 행은 가운데 채팅 열이 아니라 본문 왼쪽 끝에 둔다.
+        top_row.setContentsMargins(0, 8, 0, 2)
+        page_layout.addWidget(top)
         page_layout.addLayout(outer, 1)
 
         self.chat_header = QWidget()
