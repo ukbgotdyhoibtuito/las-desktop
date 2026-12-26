@@ -2109,6 +2109,8 @@ class MainWindow(QMainWindow):
             button.setCheckable(True)
             button.setFixedHeight(34)
             button.setIconSize(QSize(18, 18))
+            if label == "정보":
+                button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation))
             button.clicked.connect(lambda checked=False, i=index: self.settings_stack.setCurrentIndex(i))
             self.settings_nav_group.addButton(button)
             self.settings_nav.append(button)
@@ -2200,25 +2202,20 @@ class MainWindow(QMainWindow):
         update_card, update_box = self.card("정보")
         build = current_build()
 
-        def add_info_item(label: str, value: str, description: str) -> None:
+        def add_info_item(label: str, value: str) -> None:
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(7)
             name = QLabel(label)
-            info = QLabel("ⓘ")
-            info.setObjectName("InfoHint")
-            info.setToolTip(description)
-            info.setCursor(Qt.CursorShape.WhatsThisCursor)
             row.addWidget(name)
-            row.addWidget(info)
             row.addStretch(1)
             value_label = QLabel(value)
             value_label.setObjectName("InfoValue")
             row.addWidget(value_label)
             update_box.addLayout(row)
 
-        add_info_item("Qt", "1.0.0", "Local AI Studio Qt 데스크톱 앱의 버전입니다.")
-        add_info_item("빌드 번호", str(build) if build else "개발 버전", "현재 설치된 Qt 데스크톱 빌드 번호입니다.")
+        add_info_item("Qt", "1.0.0")
+        add_info_item("빌드 번호", str(build) if build else "개발 버전")
         self.update_button = QPushButton("업데이트 확인")
         self.update_button.setObjectName("Primary")
         self.update_button.clicked.connect(lambda checked=False: self.check_update())
