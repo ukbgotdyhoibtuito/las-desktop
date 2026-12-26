@@ -227,7 +227,7 @@ QFrame#SettingsRail{background:@surface;border:1px solid @border;border-radius:1
 QPushButton#SettingsNav{background:transparent;border:0;text-align:left;padding:9px 12px;border-radius:12px;color:@muted;}
 QPushButton#SettingsNav:hover{background:@tn;color:@text;}
 QPushButton#SettingsNav:checked{background:@tn2;color:@text;font-weight:600;}
-QComboBox#ModelSelector{background:transparent;border:0;border-radius:12px;padding:6px 10px;font-size:11pt;font-weight:600;min-height:24px;}
+QComboBox#ModelSelector{background:transparent;border:0;border-radius:10px;padding:6px 8px;font-size:11.25pt;font-weight:600;min-height:30px;}
 QComboBox#ModelSelector:hover{background:@tn;}
 QComboBox#ModelSelector::drop-down{width:22px;}
 QPushButton#ViewToggle{background:@tn;border:0;border-radius:10px;padding:0;color:@muted;font-size:13pt;}
@@ -242,9 +242,9 @@ QLineEdit,QComboBox,QSpinBox{border-radius:12px;min-height:26px;}
 QPlainTextEdit{border-radius:12px;}
 QFrame#Card QLabel#Muted{line-height:1.5;}
 QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
-QListWidget#LibraryGrid::item{background:@surface;border:1px solid @border;border-radius:16px;padding:8px;color:@text;}
-QListWidget#LibraryGrid::item:hover{border:1px solid @accent;background:@surface;}
-QListWidget#LibraryGrid::item:selected{border:2px solid @accent;background:@surface;}
+QListWidget#LibraryGrid::item{background:transparent;border:0;border-radius:12px;padding:6px;color:@text;}
+QListWidget#LibraryGrid::item:hover{background:@tn;}
+QListWidget#LibraryGrid::item:selected{background:@accSoft2;color:@text;}
 QListWidget#LibraryFiles{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
 QPlainTextEdit#LibraryPreview{background:@surface;border:1px solid @border;border-radius:14px;padding:12px;}
 QListWidget#ImageGallery{background:transparent;border:0;padding:2px;}
@@ -254,8 +254,10 @@ QLabel#ImageResult{background:@sf;border:1px solid @border;border-radius:14px;pa
 QFrame#ModelCard{border-radius:16px;padding:2px;}
 QFrame#ModelCard[rec="true"]{border:1px solid @accent;}
 QFrame#ToolCard{border-radius:14px;}
-QListWidget#InstalledModels{background:@surface;border:1px solid @border;border-radius:14px;padding:5px;}
-QListWidget#InstalledModels::item{padding:12px;border-radius:10px;}
+QListWidget#InstalledModels{background:transparent;border:0;border-radius:14px;padding:2px;}
+QListWidget#InstalledModels::item{background:@surface;border:1px solid @border;border-radius:12px;padding:12px 14px;margin:3px 2px;min-height:56px;}
+QListWidget#InstalledModels::item:hover{border:1px solid @accent;}
+QListWidget#InstalledModels::item:selected{background:@accSoft2;border:1px solid @accent;color:@text;}
 QScrollArea{background:transparent;}
 QLabel#Title{font-size:17pt;font-weight:700;}
 QLabel#PageTitle{font-size:13pt;font-weight:650;}
@@ -268,6 +270,7 @@ QPushButton#NewChat:hover{background:@accentHover;}
 QPushButton#Nav{background:transparent;border:0;border-radius:12px;color:@muted;font-size:14px;font-weight:500;text-align:left;padding:0 12px;}
 QPushButton#Nav:hover{background:@tn;color:@text;}
 QPushButton#Nav:checked{background:@tn;color:@text;}
+QPushButton#Nav:disabled{background:transparent;color:@muted;}
 QListWidget#History{background:transparent;border:0;outline:0;font-size:14px;}
 QListWidget#History::item{border-radius:12px;padding:9px 12px;color:@text;}
 QListWidget#History::item:hover,QListWidget#History::item:selected{background:@tn;}
@@ -307,10 +310,10 @@ QFrame#Flat QLabel{font-size:14px;}
 QFrame#Flat QLabel#CardTitle{font-weight:700;}
 QFrame#Flat QLabel#Muted{font-size:12px;}
 QLabel#H2{font-size:22px;font-weight:700;}
-QFrame#Toggle{background:@tn;border:0;border-radius:12px;}
-QFrame#Toggle QPushButton#ViewToggle{background:transparent;border:0;border-radius:9px;min-width:34px;max-width:34px;min-height:30px;max-height:30px;padding:0;font-size:15px;}
+QFrame#Toggle{background:@tn6;border:0;border-radius:12px;}
+QFrame#Toggle QPushButton#ViewToggle{background:transparent;border:0;border-radius:9px;min-width:34px;max-width:34px;min-height:32px;max-height:32px;padding:0;font-size:15px;}
 QFrame#Toggle QPushButton#ViewToggle:checked{background:@hv9;color:@text;}
-QLineEdit#Search{background:@sf;border:1px solid @border;border-radius:12px;padding:0 10px;font-size:14px;}
+QLineEdit#Search{background:@surface;border:1px solid @border;border-radius:12px;padding:0 14px;font-size:14px;}
 QPushButton#Tab{background:transparent;border:0;border-radius:17px;min-height:34px;max-height:34px;padding:0 14px;font-size:14px;color:@muted;}
 QPushButton#Tab:hover{color:@text;}
 QPushButton#Tab:checked{background:@hv9;color:@text;font-weight:600;}
@@ -329,12 +332,15 @@ QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28p
 QPushButton#Copy:hover{background:@tn;}
 QLabel#Message{font-family:'Pretendard';font-size:15px;}
 QLabel#Time{color:@muted;font-size:12px;padding:0 4px;}
-QFrame#PlusMenu{background:@sf;border:1px solid @hv9;border-radius:16px;}
-QPushButton#PlusItem{background:transparent;border:0;border-radius:10px;min-height:46px;padding:0;}
+QFrame#PlusMenu{background:@bg;border:1px solid @border;border-radius:16px;}
+QPushButton#PlusItem{background:transparent;border:0;border-radius:10px;min-height:44px;padding:0;}
 QPushButton#PlusItem:hover{background:@hv9;}
 QPushButton#PlusItem QLabel{background:transparent;}
 QPushButton#PlusItem QLabel#PlusTitle{font-size:14px;font-weight:600;}
 QPushButton#PlusItem QLabel#PlusSub{font-size:12px;color:@muted;}
+QLabel#LibraryTitle{font-size:16.5pt;font-weight:700;}
+QLabel#LibrarySubtitle{color:@muted;font-size:9.75pt;}
+QLabel#NavSoonTag{background:@tn;border:0;border-radius:99px;padding:2px 7px;color:@muted;font-size:8pt;font-weight:500;}
 QPushButton#More{background:@surface;border:0;border-radius:8px;padding:0;color:@muted;font-size:15px;}
 QPushButton#More:hover{color:@text;}
 QFrame#Line{background:@border;border:0;min-height:1px;max-height:1px;}
@@ -363,7 +369,7 @@ def build_qss(theme: str, arrow_url: str) -> str:
     # 웹 버전 '일반 모드' 표면 값: 글자색을 배경 위에 5/7/8/9/14% 올린 색
     text, bg = colors["text"], colors["bg"]
     colors.update(
-        sf=over(text, bg, 0.05), tn=over(text, bg, 0.08), tn2=over(text, bg, 0.14), fi=over(text, bg, 0.07),
+        sf=over(text, bg, 0.05), tn=over(text, bg, 0.08), tn6=over(text, bg, 0.06), tn2=over(text, bg, 0.14), fi=over(text, bg, 0.07),
         hv9=over(text, bg, 0.09), recbg=over(colors["accent"], bg, 0.09), recbg2=over(colors["accent"], bg, 0.14),
         focus=rgba(colors["accent"], 0.5),
         okSoft=over(colors["ok"], bg, 0.14), warnSoft=over(colors["warn"], bg, 0.15),
@@ -381,6 +387,7 @@ NAV_ICONS = {
     "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
     "library": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "models": '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12.5l8.7-5M12 22V12.5"/>',
+    "connector": '<path d="M9 2v6L4.5 18a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 8V2M8.5 2h7M7 15h10"/>',
     "look": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
     "data": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     "edit": '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
@@ -970,6 +977,20 @@ class MainWindow(QMainWindow):
         side.addWidget(nav_button("image", "이미지 생성"))
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
+        connector_row = QFrame()
+        connector_row.setObjectName("NavSoon")
+        connector_layout = QHBoxLayout(connector_row)
+        connector_layout.setContentsMargins(0, 0, 0, 0)
+        connector_layout.setSpacing(6)
+        connector_button = nav_button("connector", "커넥터")
+        connector_button.setEnabled(False)
+        connector_button.setCheckable(False)
+        connector_button.setCursor(Qt.CursorShape.ArrowCursor)
+        connector_layout.addWidget(connector_button, 1)
+        connector_tag = QLabel("준비중")
+        connector_tag.setObjectName("NavSoonTag")
+        connector_layout.addWidget(connector_tag)
+        side.addWidget(connector_row)
         divider = QFrame()
         divider.setObjectName("Divider")
         side.addWidget(divider)
@@ -1019,11 +1040,12 @@ class MainWindow(QMainWindow):
         top = QFrame()
         top.setObjectName("ChatTop")
         top_row = QHBoxLayout(top)
-        top_row.setContentsMargins(2, 2, 2, 6)
-        top_row.setSpacing(8)
+        top_row.setContentsMargins(0, 0, 0, 2)
+        top_row.setSpacing(10)
         self.model_box = QComboBox()
         self.model_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.model_box.setMaximumWidth(300)
+        self.model_box.setFixedHeight(36)
         self.model_box.setObjectName("ModelSelector")
         self.model_box.setToolTip("대화 모델 바꾸기")
         self.model_box.setPlaceholderText("모델 선택")
@@ -1208,15 +1230,23 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout()
         header.setContentsMargins(0, 6, 0, 10)
         header.setSpacing(10)
+        title_wrap = QWidget()
+        title_layout = QVBoxLayout(title_wrap)
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(1)
         title = QLabel("라이브러리")
-        title.setObjectName("H2")
-        header.addWidget(title)
+        title.setObjectName("LibraryTitle")
+        title_layout.addWidget(title)
+        subtitle = QLabel("생성한 이미지와 첨부파일, 작업공간 파일을 모아봅니다.")
+        subtitle.setObjectName("LibrarySubtitle")
+        title_layout.addWidget(subtitle)
+        header.addWidget(title_wrap)
         header.addStretch(1)
         toggle = QFrame()
         toggle.setObjectName("Toggle")
         toggle.setFixedHeight(38)
         toggle_row = QHBoxLayout(toggle)
-        toggle_row.setContentsMargins(3, 0, 3, 0)
+        toggle_row.setContentsMargins(3, 3, 3, 3)
         toggle_row.setSpacing(2)
         self.lib_view_group = QButtonGroup(self)
         self.lib_view_grid = QPushButton("▦")
@@ -1225,6 +1255,7 @@ class MainWindow(QMainWindow):
         self.lib_view_list.setToolTip("목록 보기")
         for button, mode in ((self.lib_view_grid, "grid"), (self.lib_view_list, "list")):
             button.setObjectName("ViewToggle")
+            button.setFixedSize(34, 32)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, m=mode: self.set_library_view(m))
             self.lib_view_group.addButton(button)
@@ -1340,15 +1371,16 @@ class MainWindow(QMainWindow):
         self.lib_images.setViewMode(
             QListWidget.ViewMode.IconMode if grid else QListWidget.ViewMode.ListMode
         )
-        self.lib_images.setIconSize(QSize(156, 116) if grid else QSize(42, 42))
-        self.lib_images.setGridSize(QSize(184, 166) if grid else QSize())
+        self.lib_images.setIconSize(QSize(156, 156) if grid else QSize(42, 42))
+        self.lib_images.setGridSize(QSize(184, 210) if grid else QSize())
         self.lib_images.setSpacing(10 if grid else 3)
         self.lib_images.setWrapping(grid)
-        self.lib_images.setWordWrap(grid)
+        self.lib_images.setWordWrap(False)
+        self.lib_images.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.lib_images.setResizeMode(QListWidget.ResizeMode.Adjust)
         for index in range(self.lib_images.count()):
             item = self.lib_images.item(index)
-            item.setSizeHint(QSize(184, 166) if grid else QSize(0, 58))
+            item.setSizeHint(QSize(184, 210) if grid else QSize(0, 58))
         self.lib_images.doItemsLayout()
 
     def refresh_library(self) -> None:
@@ -1373,12 +1405,28 @@ class MainWindow(QMainWindow):
             suffix = path.suffix.lower()
             kind = "image" if suffix in image_suffixes else ("web" if suffix in {".html", ".htm"} else "doc")
             item = QListWidgetItem(path.name)
+            item.setTextAlignment(Qt.AlignmentFlag.AlignLeft)
             pixmap = QPixmap(str(path)) if kind == "image" else QPixmap()
             if not pixmap.isNull():
-                item.setIcon(QIcon(pixmap.scaled(
-                    156, 116, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+                thumb = pixmap.scaled(
+                    156, 156, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation)
+                x = max(0, (thumb.width() - 156) // 2)
+                y = max(0, (thumb.height() - 156) // 2)
+                item.setIcon(QIcon(thumb.copy(x, y, 156, 156)))
             else:
-                item.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
+                thumb = QPixmap(156, 156)
+                thumb.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(thumb)
+                file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon).pixmap(44, 44)
+                painter.drawPixmap(56, 56, file_icon)
+                painter.end()
+                item.setIcon(QIcon(thumb))
+            try:
+                size_text = f"{path.stat().st_size / 1024:.0f} KB"
+            except OSError:
+                size_text = "크기 확인 불가"
+            item.setToolTip(f"{path.name}\n{size_text}")
             item.setData(Qt.ItemDataRole.UserRole, str(path))
             item.setData(Qt.ItemDataRole.UserRole + 1, kind)
             self.lib_images.addItem(item)
@@ -1895,6 +1943,7 @@ class MainWindow(QMainWindow):
         self.model_list.setObjectName("InstalledModels")
         self.model_list.setMinimumHeight(220)
         self.model_list.setMaximumHeight(360)
+        self.model_list.setUniformItemSizes(True)
         self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
         mine_box.addWidget(self.model_list, 1)
         projector_row = QHBoxLayout()
@@ -2349,7 +2398,7 @@ class MainWindow(QMainWindow):
         app.setStyleSheet(build_qss(theme, arrow))
         for button, key in zip(self.settings_nav, ("look", "settings", "data", "info")):
             button.setIcon(nav_icon(key, colors["text"]))
-        for key in ("image", "library", "models", "settings"):
+        for key in ("image", "library", "models", "connector", "settings"):
             self.nav_buttons[key].setIcon(nav_icon(key, colors["muted"]))
         app.setFont(QFont("Pretendard", 10))
         self.setWindowIcon(make_app_icon(theme))
@@ -2389,8 +2438,10 @@ class MainWindow(QMainWindow):
             fit = ""
             if budget:
                 fit = "  ·  쾌적" if size_gb <= budget * 0.7 else ("  ·  여유 적음" if size_gb <= budget else "  ·  이 PC에는 무거워요")
-            item = QListWidgetItem(f"{model_path.name}\n{size_gb:.1f} GB{fit}")
+            item = QListWidgetItem(f"{self.model_label(model_path.name)}\n{model_path.name} · {size_gb:.1f} GB{fit}")
             item.setData(Qt.ItemDataRole.UserRole, model_path.name)
+            item.setToolTip(str(model_path))
+            item.setSizeHint(QSize(0, 68))
             self.model_list.addItem(item)
             self.model_box.addItem(self.model_label(model_path.name), model_path.name)
         if previous and self.model_box.findData(previous) >= 0:
@@ -2768,7 +2819,7 @@ class MainWindow(QMainWindow):
             button.setObjectName("PlusItem")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             row = QHBoxLayout(button)
-            row.setContentsMargins(10, 4, 14, 4)
+            row.setContentsMargins(10, 4, 10, 4)
             row.setSpacing(12)
             icon = QLabel()
             icon.setPixmap(nav_icon(key, "#8b8f98").pixmap(18, 18))
@@ -2782,7 +2833,7 @@ class MainWindow(QMainWindow):
             row.addLayout(text, 1)
             button.clicked.connect(lambda checked=False, run=action: (menu.close(), run()))
             box.addWidget(button)
-        menu.setFixedWidth(250)
+        menu.setFixedWidth(280)
         menu.adjustSize()
         menu.move(self.attach_button.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 8)))
         menu.show()
