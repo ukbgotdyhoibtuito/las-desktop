@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl, QRect, QRectF
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
+from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate,
     QGraphicsDropShadowEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
-    QSplitter, QStackedWidget, QSizePolicy, QStyle, QVBoxLayout, QWidget,
+    QSplitter, QStackedWidget, QSizePolicy, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget,
 )
 
 from engine_runtime import (
@@ -538,6 +538,41 @@ class RichMessageLabel(QLabel):
                 except OSError as exc:
                     QMessageBox.warning(self, "저장 실패", str(exc))
 
+class FadingHistoryDelegate(QStyledItemDelegate):
+    """긴 대화 제목의 끝부분을 자연스럽게 페이드아웃한다."""
+    def paint(self, painter: QPainter, option, index) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        title = opt.text
+        opt.text = ""
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        if not title:
+            return
+        rect = opt.rect.adjusted(10, 0, -10, 0)
+        color = opt.palette.color(
+            QPalette.ColorRole.HighlightedText
+            if opt.state & QStyle.StateFlag.State_Selected
+            else QPalette.ColorRole.Text
+        )
+        gradient = QLinearGradient(rect.left(), 0, rect.right(), 0)
+        faded = QColor(color)
+        faded.setAlpha(0)
+        gradient.setColorAt(0.0, color)
+        gradient.setColorAt(0.76, color)
+        gradient.setColorAt(1.0, faded)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.setPen(QPen(QBrush(gradient), 1))
+        painter.drawText(
+            rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            title,
+        )
+        painter.restore()
+
+
+
 class StatusPill(QLabel):
     """상태 문구 앞의 ●/○ 를 색 점으로 바꿔 보여주는 알약 라벨."""
 
@@ -1000,6 +1035,9 @@ class MainWindow(QMainWindow):
         wrap_layout.addWidget(self.history_search)
         self.history = QListWidget()
         self.history.setObjectName("History")
+        self.history.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.history.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.history.setItemDelegate(FadingHistoryDelegate(self.history))
         self.history.setCursor(Qt.CursorShape.PointingHandCursor)
         self.history.itemClicked.connect(self.open_chat)
         self.history.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -3175,9 +3213,7 @@ class MainWindow(QMainWindow):
             longest = max((metrics.horizontalAdvance(line) for line in text.split("\n")), default=0)
             if attachments:
                 longest = max(longest, *(metrics.horizontalAdvance(f"📎 {name}") for name in attachments))
-            # 긴 질문도 현재 채팅 뷰포트 안에서 줄바꿈되게 제한해 가로 스크롤이 생기지 않도록 한다.
-            available_width = max(1, self.scroll.viewport().width() - 24)
-            frame.setFixedWidth(min(623, available_width, longest + 42))
+            frame.setFixedWidth(min(623, longest + 42))  # 글 길이에 맞추고 본문 폭의 82%까지
             row_layout.addStretch(1)
             row_layout.addWidget(frame)
             self.user_count += 1
