@@ -19,8 +19,10 @@ ASSET_NAME = "Local-AI-Studio-Windows-x64.zip"
 UPDATE_DIR = TEMP_DIR / "update"
 
 APPLY_SCRIPT = r"""param([int]$AppPid, [string]$Source, [string]$Target)
-Wait-Process -Id $AppPid -Timeout 90 -ErrorAction SilentlyContinue
-if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) { exit 1 }
+Wait-Process -Id $AppPid -Timeout 20 -ErrorAction SilentlyContinue
+# 창을 닫아도 남은 앱·엔진 프로세스는 파일을 잠그므로 끝낸다
+Stop-Process -Id $AppPid -Force -ErrorAction SilentlyContinue
+Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($Target + "\", "OrdinalIgnoreCase") } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 $log = Join-Path $Target "data\logs\update.log"
 foreach ($dir in "_internal", "runtime") {

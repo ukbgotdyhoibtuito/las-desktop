@@ -2717,7 +2717,8 @@ class MainWindow(QMainWindow):
             self.update_text.setText(f"업데이트를 시작하지 못했습니다: {exc}")
             return
         self.update_download.wait(3000)
-        self.close()
+        if self.close():
+            QApplication.quit()  # 다른 창이 남아 있어도 앱을 끝내야 파일을 바꿀 수 있다
 
     def close_settings(self) -> None:
         self.settings_page.hide()
