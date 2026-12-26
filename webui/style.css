@@ -1,8 +1,8 @@
-@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Regular.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Medium.otf') format('opentype');font-style:normal;font-weight:500;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-SemiBold.otf') format('opentype');font-style:normal;font-weight:600;font-display:swap}@font-face{font-family:'Pretendard';src:url('../assets/fonts/Pretendard-Bold.otf') format('opentype');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:'LAS Pretendard';src:url('../assets/fonts/Pretendard-Regular.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}@font-face{font-family:'LAS Pretendard';src:url('../assets/fonts/Pretendard-Medium.otf') format('opentype');font-style:normal;font-weight:500;font-display:swap}@font-face{font-family:'LAS Pretendard';src:url('../assets/fonts/Pretendard-SemiBold.otf') format('opentype');font-style:normal;font-weight:600;font-display:swap}@font-face{font-family:'LAS Pretendard';src:url('../assets/fonts/Pretendard-Bold.otf') format('opentype');font-style:normal;font-weight:700;font-display:swap}
 
 :root{--bg:#f6f6f4;--card:#fff;--tx:#1c1c1a;--sub:#74746f;--ln:#e3e3df;--ac:#2f5bea;--ok:#1f8a4c;--warn:#b7791f;--bad:#c0392b}
 @media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--tx:#ececea;--sub:#9a9a94;--ln:#302f2c;--ac:#6b8cff;--ok:#4cc17f;--warn:#e0a33c;--bad:#ef6b5b}}
-*{box-sizing:border-box}html,body{font-family:"Pretendard","Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}body{margin:0;background:var(--bg);color:var(--tx);font-size:15px;line-height:1.5;font-weight:400}
+*{box-sizing:border-box}html,body{font-family:"LAS Pretendard","Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}body{margin:0;background:var(--bg);color:var(--tx);font-size:15px;line-height:1.5;font-weight:400}
 button,input,textarea,select{font:inherit;color:inherit}
 #app{max-width:880px;margin:0 auto;padding:20px 16px;min-height:100vh;display:flex;flex-direction:column}
 h1{font-size:22px;margin:8px 0 4px}h2{font-size:18px;margin:0}
@@ -481,7 +481,7 @@ dialog.lbd::backdrop{background:rgba(0,0,0,.5)}.lbd .mh .btn{padding:0 12px;heig
 .empty .chips{max-width:min(100%,720px)}
 @media(max-width:940px){.empty .chips{max-width:360px}}
 /* ---- 디자인 다듬기: 한글 글꼴(Pretendard)과 사이드바 아이콘 ---- */
-body{font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;letter-spacing:-.01em;text-rendering:auto}
+body{font-family:"LAS Pretendard",system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;letter-spacing:-.015em;text-rendering:auto}
 .as .ni{justify-content:flex-start;gap:10px;font-weight:500}
 .as .ni::before{content:'';width:18px;height:18px;flex:none;background:currentColor;opacity:.85;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
 .as #nl{--ic:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z%22/%3E%3C/svg%3E")}
@@ -634,7 +634,7 @@ html,body{height:100%;overflow:hidden}
 #app>.ag{position:fixed;inset:0;width:100%;height:100%;max-width:none;margin:0}
 
 /* Qt 레이아웃 이식: 모델 관리·이미지 생성·라이브러리 */
-body{font-family:Pretendard,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}
+body{font-family:"LAS Pretendard","Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif;letter-spacing:-.015em}
 button,input,textarea,select{font-family:inherit}
 @media(prefers-color-scheme:dark){:root{--bg:#121316;--card:#1a1c20;--tx:#e8e9ec;--sub:#9096a0;--ln:#2a2d33;--ac:#4d6ff0}}
 .qt-page{max-width:1120px;padding:24px 30px 36px}

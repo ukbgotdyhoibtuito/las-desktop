@@ -72,7 +72,7 @@ def main():
     if not ui.is_file():
         raise RuntimeError(f"웹 프론트엔드 파일을 찾을 수 없습니다: {ui}")
     window = webview.create_window(
-        "Local AI Studio",
+        "Web UI",
         "webui/index.html",
         js_api=api,
         width=1440,
@@ -90,7 +90,7 @@ def main():
             ctypes.windll.user32.MessageBoxW(
                 0,
                 "데스크톱 화면을 시작하지 못했습니다. Microsoft Edge WebView2 Runtime 설치 상태를 확인해 주세요.\\n\\n" + str(exc),
-                "Local AI Studio",
+                "Web UI",
                 0x10,
             )
         except Exception:

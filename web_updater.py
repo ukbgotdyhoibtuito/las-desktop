@@ -15,7 +15,7 @@ from engine_core import APP_ROOT, TEMP_DIR
 RELEASES_URL = "https://api.github.com/repos/ukbgotdyhoibtuito/las-desktop/releases?per_page=100"
 RELEASE_PREFIX = "web-build-"
 ASSET_NAME = "Local-AI-Studio-WebUI-Preview-Windows-x64.zip"
-EXE_NAME = "Local AI Studio Web.exe"
+EXE_NAME = "Web UI.exe"
 UPDATE_DIR = TEMP_DIR / "update"
 
 APPLY_SCRIPT = r"""param([int]$AppPid, [string]$Source, [string]$Target)
@@ -35,7 +35,7 @@ if ($failed) {
   [System.Windows.Forms.MessageBox]::Show("업데이트에 실패했습니다. 최신 ZIP을 직접 받아 덮어써 주세요.") | Out-Null
   exit 1
 }
-Start-Process (Join-Path $Target "Local AI Studio Web.exe")
+Start-Process (Join-Path $Target "Web UI.exe")
 Remove-Item $Source -Recurse -Force -ErrorAction SilentlyContinue
 """
 
