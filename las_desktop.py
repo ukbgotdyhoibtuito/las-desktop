@@ -1277,12 +1277,12 @@ class MainWindow(QMainWindow):
         tools.addWidget(self.clear_attachments_button)
 
         tools.addStretch(1)
-        self.agent_mode = QPushButton("에이전트 모드")
+        self.agent_mode = QPushButton("태스크 모드")
         self.agent_mode.setObjectName("Chip")
         self.agent_mode.setCheckable(True)
         self.agent_mode.setFixedHeight(30)
         self.agent_mode.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.agent_mode.setToolTip("작업공간 파일과 로컬 메모리 도구를 사용합니다. 변경 작업은 매번 확인을 받습니다.")
+        self.agent_mode.setToolTip("여러 단계의 작업을 수행하고 진행 상황을 타임라인으로 보여줍니다.")
         self.agent_mode.hide()  # ＋ 메뉴에서 켜고, 켜졌을 때만 칩으로 보인다
         self.agent_mode.toggled.connect(self.agent_mode.setVisible)
         tools.addWidget(self.agent_mode)
@@ -3028,7 +3028,7 @@ class MainWindow(QMainWindow):
         for key, title, note, action in (
             ("file", "파일 첨부", "이미지·문서를 대화에 넣기", self.attach_image),
             ("screen", "화면 캡처", "영역을 골라 첨부", self.capture_screen),
-            ("agent", "에이전트 모드" + ("  ✓" if agent_on else ""), "파일·터미널 도구 사용",
+            ("agent", "태스크 모드" + ("  ✓" if agent_on else ""), "여러 단계로 작업하고 진행 상황 표시",
              lambda: self.agent_mode.setChecked(not agent_on)),
         ):
             button = QPushButton()
@@ -3055,7 +3055,7 @@ class MainWindow(QMainWindow):
         menu.show()
 
     def use_example(self, text: str) -> None:
-        # 그림·파일을 만드는 예시는 도구가 필요해 에이전트 모드를 켠다
+        # 그림·파일을 만드는 예시는 도구가 필요해 태스크 모드를 켠다
         self.agent_mode.setChecked("다듬어" not in text)
         self.input.setPlainText(text)
         self.input.moveCursor(QTextCursor.MoveOperation.End)
@@ -3609,7 +3609,7 @@ class MainWindow(QMainWindow):
         self.bubble("user", text, attachment_names)
         self.input.clear()
         self.answer = ""
-        self.answer_label = self.bubble("assistant", "에이전트 작업 준비 중…" if self.agent_mode.isChecked() else "생성 중…")
+        self.answer_label = self.bubble("assistant", "태스크를 준비하고 있어요…" if self.agent_mode.isChecked() else "생성 중…")
         messages = self.load_chat_messages(self.chat_id)
         if not self.engine.projector_path:
             # 비전 인코더 없이 실행 중이면 이전 이미지를 빼야 엔진이 거절하지 않는다
@@ -3617,7 +3617,26 @@ class MainWindow(QMainWindow):
         self.send.setText("■")
         if self.agent_mode.isChecked():
             self.tool_cards = {}
-            self.tool_layout = self.answer_label.parentWidget().layout()
+            self._last_task_activity = ""
+            assistant_layout = self.answer_label.parentWidget().layout()
+            self.task_timeline = QFrame()
+            self.task_timeline.setObjectName("ToolCard")
+            timeline_layout = QVBoxLayout(self.task_timeline)
+            timeline_layout.setContentsMargins(12, 10, 12, 10)
+            timeline_layout.setSpacing(7)
+            self.task_timeline_toggle = QPushButton("◌  작업 진행 중 　⌄")
+            self.task_timeline_toggle.setObjectName("Quiet")
+            self.task_timeline_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.task_timeline_toggle.setCheckable(True)
+            self.task_timeline_toggle.setChecked(True)
+            timeline_layout.addWidget(self.task_timeline_toggle)
+            self.task_timeline_body = QWidget()
+            self.tool_layout = QVBoxLayout(self.task_timeline_body)
+            self.tool_layout.setContentsMargins(5, 0, 0, 0)
+            self.tool_layout.setSpacing(6)
+            timeline_layout.addWidget(self.task_timeline_body)
+            self.task_timeline_toggle.toggled.connect(self.task_timeline_body.setVisible)
+            assistant_layout.insertWidget(0, self.task_timeline)
             self.worker = AgentWorker(messages)
             self.worker.activity.connect(self.agent_activity)
             self.worker.tool_event.connect(self.agent_tool_event)
@@ -3633,18 +3652,29 @@ class MainWindow(QMainWindow):
 
     def agent_activity(self, message: str) -> None:
         self.status.setText(message)
+        if not hasattr(self, "tool_layout") or not hasattr(self, "task_timeline_toggle"):
+            return
+        if message == getattr(self, "_last_task_activity", ""):
+            return
+        self._last_task_activity = message
+        step = QLabel("│  " + message)
+        step.setObjectName("Muted")
+        step.setWordWrap(True)
+        self.tool_layout.addWidget(step)
+        self.task_timeline_toggle.setText("◌  작업 진행 중 　⌄")
+        self.scroll_to_bottom()
 
     def agent_approval(self, request: ApprovalRequest) -> None:
         info = request.info or {"label": request.tool_name, "target": "", "detail": request.summary,
                                 "impact": "내용을 확인한 뒤 허용하세요.", "risky": True}
         dialog = QDialog(self)
-        dialog.setWindowTitle("에이전트 작업 승인")
+        dialog.setWindowTitle("태스크 작업 승인")
         dialog.setModal(True)
         dialog.setMinimumWidth(540)
         box = QVBoxLayout(dialog)
         box.setContentsMargins(24, 22, 24, 20)
         box.setSpacing(8)
-        lead = QLabel("에이전트가 허가를 요청했어요")
+        lead = QLabel("태스크 실행을 위해 허가가 필요해요")
         lead.setObjectName("Muted")
         box.addWidget(lead)
         title = QLabel(info["label"])
@@ -3732,6 +3762,12 @@ class MainWindow(QMainWindow):
 
     def agent_done(self, answer: str) -> None:
         self.answer = answer
+        if hasattr(self, "tool_layout"):
+            done = QLabel("✓  완료")
+            done.setObjectName("Muted")
+            self.tool_layout.addWidget(done)
+        if hasattr(self, "task_timeline_toggle"):
+            self.task_timeline_toggle.setText("✓  작업 완료 　⌄")
         self.answer_label.setText(answer)
         if answer:
             self.db.execute(
@@ -3741,7 +3777,7 @@ class MainWindow(QMainWindow):
             self.db.commit()
         self.send.setText("↑")
         self.worker = None
-        self.status.setText("에이전트 작업 완료")
+        self.status.setText("태스크 완료")
         self.refresh_chats()
 
     def add_token(self, token: str) -> None:
