@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local AI Studio</title><link rel="stylesheet" href="style.css"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local AI Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="web-parity.css"></head>
 <body><div id="app"><div class="ag">
 <aside class="as" id="as">
 <div class="lgo"><i>✳</i> Local AI Studio <small class="xp">Beta</small></div>
@@ -17,7 +17,7 @@
 <main class="am">
 <div class="top" style="margin-bottom:2px"><select id="ms" title="대화 모델 바꾸기" aria-label="대화 모델"></select><b id="pageTitle" hidden>대화</b><span class="grow"></span><span class="sub" id="activeModel" hidden>모델 미실행</span><button class="btn ghost" id="ic" title="시크릿 채팅" style="opacity:.5"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V11a7 7 0 0114 0v10l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><circle cx="9.5" cy="11" r=".6" fill="currentColor"/><circle cx="14.5" cy="11" r=".6" fill="currentColor"/></svg></button><button class="btn ghost" id="refreshState" title="새로고침">↻</button></div>
 <section class="page active" id="page-chat">
-<div id="chatArea"><div class="empty" id="welcome"><div class="lgo"><i>✳</i> Local AI Studio</div><h2>무엇을 도와드릴까요?</h2><div class="chips"><button class="chip" data-prompt="이 앱의 주요 기능을 간단히 설명해 줘.">💻 앱 기능 알아보기</button><button class="chip" data-prompt="복잡한 개념을 쉽게 설명해 줘.">💡 개념 쉽게 설명하기</button><button class="chip" data-prompt="간단한 계산기 웹페이지를 만들어줘">🌐 웹페이지 만들기</button><button class="chip" data-prompt="내가 쓴 글을 자연스럽게 다듬어줘: ">✍️ 글 다듬기</button></div></div><div id="messages"></div></div>
+<div id="chatArea"><div class="empty" id="welcome"><div class="lgo"><i>✳</i> Local AI Studio</div><h2>무엇을 도와드릴까요?</h2><div class="chips"><button class="chip" data-prompt="이 앱의 주요 기능을 간단히 설명해 줘.">💻 앱 기능 알아보기</button><button class="chip" data-prompt="복잡한 개념을 쉽게 설명해 줘.">💡 개념 쉽게 설명하기</button><button class="chip" data-prompt="간단한 계산기 웹페이지를 만들어줘">🌐 웹페이지 만들기</button><button class="chip" data-prompt="내가 쓴 글을 자연스럽게 다듬어줘: ">✍ 글 다듬기</button></div></div><div id="messages"></div></div>
 <div class="composer-wrap"><div id="attachments"></div>
 <div class="comp"><div class="plus-wrap"><button class="circ" id="plusMenuButton" style="background:var(--bg);color:var(--tx);border:1px solid var(--ln)">＋</button><div class="plus-menu" id="plusMenu" hidden><button id="attachImage">파일 첨부</button><button id="screenCapture">화면 영역 캡처</button><button id="agentModeOn">에이전트 모드</button></div></div><input type="file" id="imageInput" accept="*/*" hidden><textarea id="prompt" rows="1" placeholder="메시지를 입력하세요"></textarea><button class="circ" id="sendBtn" title="전송">↑</button></div>
 <div class="disc">AI는 실수할 수 있어요.</div></div>
