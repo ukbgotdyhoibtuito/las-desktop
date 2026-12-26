@@ -2217,9 +2217,8 @@ class MainWindow(QMainWindow):
             row.addWidget(value_label)
             update_box.addLayout(row)
 
-        add_info_item("Qt 데스크톱", "1.0.0", "Local AI Studio 데스크톱 앱의 버전입니다.")
-        add_info_item("Web UI", "1.0.0", "Local AI Studio 웹 인터페이스의 버전입니다.")
-        add_info_item("빌드 번호", str(build) if build else "개발 버전", "현재 설치된 데스크톱 빌드 번호입니다.")
+        add_info_item("Qt", "1.0.0", "Local AI Studio Qt 데스크톱 앱의 버전입니다.")
+        add_info_item("빌드 번호", str(build) if build else "개발 버전", "현재 설치된 Qt 데스크톱 빌드 번호입니다.")
         self.update_button = QPushButton("업데이트 확인")
         self.update_button.setObjectName("Primary")
         self.update_button.clicked.connect(lambda checked=False: self.check_update())
