@@ -36,7 +36,7 @@ Windows x64 포터블 로컬 AI 데스크톱 앱입니다. 기존 웹 앱을 그
 아직 포함되지 않은 기능: 다중 프로젝트별 독립 컨텍스트, 웹 브라우징 자동화, PDF·영상·오디오 분석, 이미지 편집. 에이전트는 승인된 작업공간 파일 도구, 로컬 메모리, 터미널 명령 실행을 지원합니다. 터미널은 실행할 때마다 명령과 영향을 보여주고 허용을 받으며, 거절한 요청은 다시 묻지 않고 에이전트가 다른 방법을 찾도록 안내합니다. 해당 기능은 이후 구현 대상이며 완성된 것으로 표시하지 않습니다.
 
 ## 바로 실행하는 방법
-GitHub Actions에서 생성되는 Local-AI-Studio-Windows-x64.zip을 다운로드해 원하는 폴더에 압축을 풀고 Local AI Studio.exe를 실행합니다. 웹 UI 미리보기는 별도 Local-AI-Studio-WebUI-Preview-Windows-x64.zip으로 함께 빌드되며, 워크플로가 빌드마다 두 ZIP을 Release `build-N`으로 게시합니다(앱 내 업데이트가 이 Release를 사용하므로 태그 형식과 ZIP 이름을 바꾸면 업데이트가 끊깁니다).
+GitHub Actions에서 생성되는 Local-AI-Studio-Windows-x64.zip을 다운로드해 원하는 폴더에 압축을 풀고 Local AI Studio.exe를 실행합니다. Qt 앱은 Release `qt-build-N`, 웹 UI 버전은 `web-build-N`에서 받습니다. 두 ZIP과 실행 파일의 이름은 같고 태그로만 구분하며, 앱 내 업데이트가 이를 사용하므로 태그 형식·ZIP 이름·실행 파일 이름을 바꾸면 업데이트가 끊깁니다. 예전 미리보기 빌드(web-build-11 이하)는 앱 내 업데이트가 되지 않으니 최신 web-build ZIP을 직접 받아 같은 폴더에 덮어써 주세요(`data` 폴더는 유지).
 
 - 별도 Python 설치 불필요
 - 별도 Ollama 설치 불필요
