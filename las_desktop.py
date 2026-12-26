@@ -2130,7 +2130,7 @@ class MainWindow(QMainWindow):
 
         update_page = QWidget()
         update_layout = QVBoxLayout(update_page)
-        update_card, update_box = self.card("업데이트")
+        update_card, update_box = self.card("정보")
         self.update_button = QPushButton("업데이트 확인")
         self.update_button.setObjectName("Primary")
         self.update_button.clicked.connect(lambda checked=False: self.check_update())
@@ -2149,7 +2149,7 @@ class MainWindow(QMainWindow):
         update_box.addWidget(self.update_text)
         update_layout.addWidget(update_card)
         update_layout.addStretch(1)
-        add_settings_tab("업데이트", update_page)
+        add_settings_tab("정보", update_page)
 
         rail_layout.addStretch(1)
         body.addWidget(rail)
