@@ -13,6 +13,7 @@ from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl,
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from markdown_it import MarkdownIt
 from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (QStyledItemDelegate, 
@@ -815,10 +816,9 @@ class MainWindow(QMainWindow):
         header.addWidget(close_button)
         outer.addLayout(header)
         self.artifact_stack = QStackedWidget()
-        self.artifact_browser = QTextBrowser()
-        self.artifact_browser.setOpenLinks(False)
-        self.artifact_browser.setOpenExternalLinks(False)
-        self.artifact_browser.setFrameShape(QFrame.Shape.NoFrame)
+        # QTextBrowser 대신 Chromium 기반 엔진으로 실제 HTML/CSS/JavaScript 렌더링
+        self.artifact_browser = QWebEngineView()
+        self.artifact_browser.setContextMenuPolicy(Qt.ContextMenuPolicy.DefaultContextMenu)
         self.artifact_code = QPlainTextEdit()
         self.artifact_code.setReadOnly(True)
         self.artifact_code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -841,14 +841,19 @@ class MainWindow(QMainWindow):
         self._artifact_source = code
         self.artifact_title.setText("미리보기")
         self.artifact_code.setPlainText(code)
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>", "", code, flags=re.I)
-        safe = re.sub(r"<\s*(script|iframe|object|embed|form|link|meta|base)\b[^>]*/?>", "", safe, flags=re.I)
-        safe = re.sub(r"\s+on[a-z]+\s*=\s*(['\"]).*?\1", "", safe, flags=re.I)
-        safe = re.sub(r"\s+(src|href)\s*=\s*(['\"]).*?\2", "", safe, flags=re.I)
-        safe = re.sub(r"@import[^;]+;?|url\([^)]*\)", "", safe, flags=re.I)
-        if not re.search(r"<\s*(html|body|svg)\b", safe, re.I):
-            safe = f"<pre>{html.escape(safe)}</pre>"
-        self.artifact_browser.setHtml(safe)
+        safe = code
+        language = (self._artifact_language or "").lower()
+        # HTML 코드 블록은 전체 문서와 조각(fragment) 모두 브라우저 문서로 렌더링한다.
+        # script/style/form/link 등은 미리보기 결과에 필요하므로 임의로 제거하지 않는다.
+        if language in {"html", "htm"} and not re.search(r"<\\s*html\\b", safe, re.I):
+            safe = (
+                "<!doctype html><html lang=\"ko\"><head>"
+                "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "</head><body>" + safe + "</body></html>"
+            )
+        elif language not in {"html", "htm", "svg"} and not re.search(r"<\\s*(html|body|svg)\\b", safe, re.I):
+            safe = "<pre>" + html.escape(safe) + "</pre>"
+        self.artifact_browser.setHtml(safe, QUrl("https://preview.local/"))
         self._set_artifact_mode(mode)
         self.artifact_dock.show()
         self.artifact_dock.raise_()
