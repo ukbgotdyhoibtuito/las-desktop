@@ -1836,48 +1836,68 @@ class MainWindow(QMainWindow):
 
     def image_model_download(self, repo: str) -> None:
         if not repo:
-            self.img_dl_text.setText("저장소 주소를 확인하세요. 예: 사용자/모델")
+            self.show_progress_text("이미지 모델 저장소 주소가 비어 있습니다.")
+            QMessageBox.warning(self, "이미지 모델 다운로드", "저장소 주소를 확인할 수 없습니다.")
             return
         catalog = getattr(self, "img_catalog_worker", None)
         if self.img_dl is not None or (catalog is not None and catalog.isRunning()):
+            self.show_progress_text("이미지 모델 다운로드가 이미 진행 중입니다.")
             return
-        self.img_dl_text.setText("파일 목록을 확인하는 중…")
-        self.img_dl_bar.setRange(0, 0)
-        self.img_dl_bar.setVisible(True)
+        progress, _ = self.model_progress_widgets()
+        progress.setRange(0, 0)
+        progress.setVisible(True)
+        self.show_progress_text(f"{repo} 파일 목록을 확인하고 있습니다…")
         self.img_catalog_worker = HuggingFaceCatalogWorker(repo)
-        self.img_catalog_worker.completed.connect(lambda ok, msg, files, r=repo: self.image_catalog_done(r, ok, msg, files))
+        self.img_catalog_worker.completed.connect(
+            lambda ok, msg, files, r=repo: self.image_catalog_done(r, ok, msg, files)
+        )
         self.img_catalog_worker.start()
 
     def image_catalog_done(self, repo: str, ok: bool, message: str, files) -> None:
+        progress, _ = self.model_progress_widgets()
         chosen = pick_image_file(files) if ok else None
         if not chosen:
-            self.img_dl_bar.setVisible(False)
-            self.img_dl_text.setText(message if not ok else "받을 수 있는 파일이 없습니다.")
+            progress.setRange(0, 100)
+            progress.setVisible(False)
+            detail = message if not ok else "이 저장소에서 다운로드할 수 있는 GGUF 이미지 모델 파일을 찾지 못했습니다."
+            self.show_progress_text(detail)
+            QMessageBox.warning(self, "이미지 모델 다운로드", detail)
             return
         size = chosen.get("size")
-        self.img_dl_text.setText(f"{chosen['name']}" + (f" · {size / 1024 ** 3:.1f} GB" if size else "") + " 받는 중…")
+        detail = f"{chosen['name']}" + (f" · {size / 1024 ** 3:.1f} GB" if size else "")
+        progress.setRange(0, 0)
+        progress.setVisible(True)
+        self.show_progress_text(f"{detail} 다운로드를 시작합니다…")
         self.img_dl = ModelDownloadWorker(repo, chosen["name"], IMAGE_MODEL_DIR, IMAGE_MODEL_SUFFIXES)
         self.img_dl.progress.connect(self.image_dl_progress)
         self.img_dl.completed.connect(self.image_dl_finished)
         self.img_dl.start()
 
     def image_dl_progress(self, percent: int, message: str) -> None:
+        progress, _ = self.model_progress_widgets()
+        progress.setVisible(True)
         if percent < 0:
-            self.img_dl_bar.setRange(0, 0)
+            progress.setRange(0, 0)
         else:
-            self.img_dl_bar.setRange(0, 100)
-            self.img_dl_bar.setValue(percent)
-        self.img_dl_text.setText(message)
+            progress.setRange(0, 100)
+            progress.setValue(percent)
+        self.show_progress_text(message)
 
     def image_dl_finished(self, ok: bool, message: str, path: str) -> None:
         self.img_dl = None
-        self.img_dl_bar.setVisible(False)
-        self.img_dl_text.setText(message)
+        progress, _ = self.model_progress_widgets()
+        progress.setRange(0, 100)
+        progress.setValue(100 if ok else 0)
+        progress.setVisible(False)
+        self.show_progress_text(message)
+        if not ok:
+            QMessageBox.warning(self, "이미지 모델 다운로드", message)
+            return
         self.refresh_image_models()
-        if ok:
-            index = self.img_model.findData(path)
-            if index >= 0:
-                self.img_model.setCurrentIndex(index)
+        index = self.img_model.findData(path)
+        if index >= 0:
+            self.img_model.setCurrentIndex(index)
+        self.rebuild_model_cards()
 
     def image_generate_clicked(self) -> None:
         model = self.img_model.currentData()
@@ -2567,9 +2587,9 @@ class MainWindow(QMainWindow):
             self.rebuild_model_cards()
 
     def image_card_clicked(self, entry: dict, saved: str) -> None:
-        # 모델 관리에서 이미지 모델 카드를 클릭하면 이미지 생성 화면으로 이동하지 않고 다운로드한다.
+        # 모델 관리 카드 클릭은 현재 탭을 유지한 채 이미지 모델 다운로드를 시작한다.
         if saved:
-            self.img_dl_text.setText("이미 설치된 이미지 모델입니다.")
+            self.show_progress_text(f"{entry['name']} 모델은 이미 설치되어 있습니다.")
             return
         self.image_model_download(entry["repo"])
 
