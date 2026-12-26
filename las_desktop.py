@@ -9,13 +9,13 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl, QRect, QRectF
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from markdown_it import MarkdownIt
 from mdit_py_plugins.tasklists import tasklists_plugin
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (QStyledItemDelegate, 
     QGraphicsDropShadowEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
@@ -242,6 +242,7 @@ QLineEdit,QComboBox,QSpinBox{border-radius:12px;min-height:26px;}
 QPlainTextEdit{border-radius:12px;}
 QFrame#Card QLabel#Muted{line-height:1.5;}
 QListWidget#LibraryGrid{background:transparent;border:0;outline:0;padding:4px;}
+QListWidget#LibraryGrid{color:@text;}
 QListWidget#LibraryGrid::item{background:transparent;border:0;border-radius:12px;padding:6px;color:@text;}
 QListWidget#LibraryGrid::item:hover{background:@tn;}
 QListWidget#LibraryGrid::item:selected{background:@accSoft2;color:@text;}
@@ -694,6 +695,42 @@ def connect_db() -> sqlite3.Connection:
     """)
     db.commit()
     return db
+
+
+class LibraryDelegate(QStyledItemDelegate):
+    """웹 라이브러리 카드: 둥근 타일, 올리면 테두리 강조, 아래에 이름과 작은 설명."""
+
+    def paint(self, painter, option, index) -> None:
+        view = option.widget
+        grid = view.viewMode() == QListWidget.ViewMode.IconMode
+        rect = option.rect
+        side = 156 if grid else 44
+        tile = QRect(rect.x() + 8, rect.y() + (6 if grid else (rect.height() - side) // 2), side, side)
+        name, _, meta = str(index.data(Qt.ItemDataRole.DisplayRole) or "").partition("\n")
+        text = view.palette().color(QPalette.ColorRole.Text)
+        muted = QColor(text)
+        muted.setAlpha(140)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        index.data(Qt.ItemDataRole.DecorationRole).paint(painter, tile)
+        if option.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected):
+            painter.setPen(QPen(QColor("#4f6ef0"), 2))
+            painter.drawRoundedRect(tile, 16 if grid else 10, 16 if grid else 10)
+        left = tile.x() if grid else tile.right() + 14
+        top = tile.bottom() + 8 if grid else rect.y() + (rect.height() - 38) // 2
+        width = side if grid else rect.right() - left - 8
+        font = QFont(option.font)
+        for value, pixels, weight, color, height in (
+                (name, 13, QFont.Weight.DemiBold, text, 20), (meta, 12, QFont.Weight.Normal, muted, 18)):
+            font.setPixelSize(pixels)
+            font.setWeight(weight)
+            painter.setFont(font)
+            painter.setPen(color)
+            shown = painter.fontMetrics().elidedText(value, Qt.TextElideMode.ElideRight, width)
+            painter.drawText(QRect(left, top, width, height),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, shown)
+            top += height
+        painter.restore()
 
 
 class MainWindow(QMainWindow):
@@ -1302,6 +1339,8 @@ class MainWindow(QMainWindow):
         self.lib_images.setMovement(QListWidget.Movement.Static)
         self.lib_images.setUniformItemSizes(True)
         self.lib_images.itemDoubleClicked.connect(self.open_library_item)
+        self.lib_images.setItemDelegate(LibraryDelegate(self.lib_images))
+        self.lib_images.setMouseTracking(True)
         self.lib_images.currentItemChanged.connect(lambda current, previous: self.preview_library_file(current))
         self.lib_images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.lib_images.customContextMenuRequested.connect(self.library_menu)
@@ -1391,7 +1430,7 @@ class MainWindow(QMainWindow):
         self.model_box.setFixedWidth(min(300, width))
         self.model_box.view().setMinimumWidth(min(360, self.model_box.view().sizeHintForColumn(0) + 32))
 
-    def library_tile(self, pixmap: QPixmap) -> QPixmap:
+    def library_tile(self, pixmap: QPixmap, kind: str = "doc") -> QPixmap:
         """웹 라이브러리처럼 둥근 테두리의 정사각 타일을 만든다."""
         tile = QPixmap(156, 156)
         tile.fill(Qt.GlobalColor.transparent)
@@ -1401,8 +1440,12 @@ class MainWindow(QMainWindow):
         shape.addRoundedRect(0.5, 0.5, 155, 155, 16, 16)
         painter.fillPath(shape, QColor(128, 128, 128, 28))
         if pixmap.isNull():
-            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon).pixmap(44, 44)
-            painter.drawPixmap(56, 56, icon)
+            path = ('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'
+                    if kind == "web" else
+                    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/>')
+            svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8b8f98" '
+                   f'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">{path}</svg>')
+            QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(54, 54, 48, 48))
         else:
             scaled = pixmap.scaled(156, 156, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                    Qt.TransformationMode.SmoothTransformation)
@@ -1438,7 +1481,7 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(path.name)
             item.setTextAlignment(Qt.AlignmentFlag.AlignLeft)
             pixmap = QPixmap(str(path)) if kind == "image" else QPixmap()
-            item.setIcon(QIcon(self.library_tile(pixmap)))
+            item.setIcon(QIcon(self.library_tile(pixmap, kind)))
             try:
                 size_text = f"{path.stat().st_size / 1024:.0f} KB"
             except OSError:
@@ -1953,7 +1996,15 @@ class MainWindow(QMainWindow):
         installed_page = QWidget()
         installed_layout = QVBoxLayout(installed_page)
         installed_layout.setContentsMargins(0, 0, 0, 0)
-        mine_card, mine_box = self.card("설치된 모델")
+        mine_card = QWidget()
+        mine_box = QVBoxLayout(mine_card)
+        mine_box.setContentsMargins(0, 0, 0, 0)
+        mine_box.setSpacing(10)
+        self.installed_grid = QGridLayout()
+        self.installed_grid.setSpacing(12)
+        self.installed_grid.setColumnStretch(0, 1)
+        self.installed_grid.setColumnStretch(1, 1)
+        mine_box.addLayout(self.installed_grid)
         self.recommend_label = QLabel("")
         self.recommend_label.setWordWrap(True)
         self.recommend_label.setVisible(False)
@@ -1963,7 +2014,8 @@ class MainWindow(QMainWindow):
         self.model_list.setMaximumHeight(360)
         self.model_list.setUniformItemSizes(True)
         self.model_list.itemDoubleClicked.connect(lambda item: self.use_model())
-        mine_box.addWidget(self.model_list, 1)
+        self.model_list.setParent(mine_card)
+        self.model_list.hide()  # 선택 상태 보관용. 화면에는 카드로 보여 준다.
         projector_row = QHBoxLayout()
         projector_label = QLabel("비전 인코더")
         projector_label.setObjectName("Muted")
@@ -1978,19 +2030,9 @@ class MainWindow(QMainWindow):
         projector_row.addWidget(self.delete_projector_button)
         self.projector_row = projector_row
         mine_box.addLayout(projector_row)
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        for label, callback in (("새로고침", self.refresh_models), ("삭제", self.delete_model), ("이 모델 사용", self.use_model)):
-            button = QPushButton(label)
-            button.setObjectName("Quiet")
-            button.clicked.connect(lambda checked=False, cb=callback: cb())
-            actions.addWidget(button)
-        self.connect_button = QPushButton("모델 실행")
-        self.connect_button.setObjectName("Primary")
-        self.connect_button.setMinimumWidth(120)
+        self.connect_button = QPushButton("모델 실행", mine_card)
+        self.connect_button.hide()
         self.connect_button.clicked.connect(self.connect_engine)
-        actions.addWidget(self.connect_button)
-        mine_box.addLayout(actions)
         self.engine_text = QLabel("")
         self.engine_text.setObjectName("Muted")
         self.engine_text.setWordWrap(True)
@@ -2470,7 +2512,7 @@ class MainWindow(QMainWindow):
         self.model_box.blockSignals(False)
         self.model = self.model_box.currentData() or ""
         self.fit_model_box()
-        self.model_list.setFixedHeight(min(360, max(68, self.model_list.sizeHintForRow(0)) * max(1, len(local_models)) + 16))
+        self.fill_installed_cards()
         if hasattr(self, "projector_row"):
             for index in range(self.projector_row.count()):
                 widget = self.projector_row.itemAt(index).widget()
@@ -2747,6 +2789,49 @@ class MainWindow(QMainWindow):
         else:
             self.show_progress_text(message)
             QMessageBox.warning(self, "모델 다운로드", message)
+
+    def fill_installed_cards(self) -> None:
+        while self.installed_grid.count():
+            widget = self.installed_grid.takeAt(0).widget()
+            if widget:
+                widget.hide()
+                widget.deleteLater()
+        if not self.model_list.count():
+            empty = QLabel("설치된 모델이 없어요. '모두' 탭에서 받아 주세요.")
+            empty.setObjectName("Muted")
+            self.installed_grid.addWidget(empty, 0, 0, 1, 2)
+        for row in range(self.model_list.count()):
+            name, _, meta = self.model_list.item(row).text().partition("\n")
+            card = QFrame()
+            card.setObjectName("ModelCard")
+            box = QVBoxLayout(card)
+            box.setContentsMargins(16, 14, 16, 12)
+            box.setSpacing(6)
+            head = QHBoxLayout()
+            title = QLabel(name)
+            title.setObjectName("CardTitle")
+            head.addWidget(title)
+            head.addWidget(make_tag("설치됨"))
+            head.addStretch(1)
+            box.addLayout(head)
+            detail = QLabel(meta)
+            detail.setObjectName("Muted")
+            box.addWidget(detail)
+            actions = QHBoxLayout()
+            actions.addStretch(1)
+            for label, callback in (("사용", self.run_installed), ("삭제", self.delete_model)):
+                button = QPushButton(label)
+                button.setObjectName("Quiet")
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.clicked.connect(lambda checked=False, index=row, run=callback:
+                                       (self.model_list.setCurrentRow(index), run()))
+                actions.addWidget(button)
+            box.addLayout(actions)
+            self.installed_grid.addWidget(card, row // 2, row % 2)
+
+    def run_installed(self) -> None:
+        self.use_model()
+        self.connect_engine()
 
     def use_model(self) -> None:
         item = self.model_list.currentItem()
