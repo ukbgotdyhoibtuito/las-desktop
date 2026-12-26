@@ -31,6 +31,7 @@ class DesktopAPI:
         self._db_lock = threading.RLock()
         self.db = sqlite3.connect(engine.DATA / "studio.sqlite3", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.discard_secret()  # 이전 실행에서 남은 시크릿 첨부 정리
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA journal_mode=DELETE")
         self.db.executescript("""
@@ -435,7 +436,13 @@ class DesktopAPI:
         threading.Thread(target=work, daemon=True, name="model-download").start()
         return {"job_id": job["id"]}
 
-    def upload_image(self, data_url, name="image.png"):
+    def discard_secret(self):
+        """시크릿 채팅에서 첨부한 이미지를 지운다."""
+        for path in (engine.DATA / "attachments").glob("secret-*"):
+            path.unlink(missing_ok=True)
+        return {"ok": True}
+
+    def upload_image(self, data_url, name="image.png", secret=False):
         match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", str(data_url or ""))
         if not match:
             return {"error": "PNG, JPEG, WebP 이미지 파일만 첨부할 수 있습니다."}
@@ -445,7 +452,7 @@ class DesktopAPI:
         folder = engine.DATA / "attachments"
         folder.mkdir(parents=True, exist_ok=True)
         suffix = {"png": ".png", "jpeg": ".jpg", "webp": ".webp"}[match.group(1)]
-        path = folder / (uuid.uuid4().hex + suffix)
+        path = folder / (("secret-" if secret else "") + uuid.uuid4().hex + suffix)
         path.write_bytes(raw)
         return {"path": str(path), "name": Path(str(name)).name}
 
