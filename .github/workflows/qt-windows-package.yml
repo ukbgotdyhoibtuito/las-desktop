@@ -72,4 +72,6 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-146" "Local-AI-Studio-Windows-x64.zip" --target "${{ github.sha }}" --title "Qt Compatibility Build 146" --notes "One-time compatibility release for Qt builds created before the Qt and Web UI update channels were separated. The attached package is Qt build ${{ github.run_number }}." --latest
+        run: |
+          gh release upload "build-146" "Local-AI-Studio-Windows-x64.zip" --clobber
+          gh release edit "build-146" --title "Qt Compatibility Build 146" --notes "One-time compatibility release for Qt builds created before the Qt and Web UI update channels were separated. The attached package is Qt build ${{ github.run_number }}." --latest
