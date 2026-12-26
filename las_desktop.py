@@ -845,13 +845,13 @@ class MainWindow(QMainWindow):
         language = (self._artifact_language or "").lower()
         # HTML 코드 블록은 전체 문서와 조각(fragment) 모두 브라우저 문서로 렌더링한다.
         # script/style/form/link 등은 미리보기 결과에 필요하므로 임의로 제거하지 않는다.
-        if language in {"html", "htm"} and not re.search(r"<\\s*html\\b", safe, re.I):
+        if language in {"html", "htm"} and not re.search(r"<\s*html\b", safe, re.I):
             safe = (
                 "<!doctype html><html lang=\"ko\"><head>"
                 "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 "</head><body>" + safe + "</body></html>"
             )
-        elif language not in {"html", "htm", "svg"} and not re.search(r"<\\s*(html|body|svg)\\b", safe, re.I):
+        elif language not in {"html", "htm", "svg"} and not re.search(r"<\s*(html|body|svg)\b", safe, re.I):
             safe = "<pre>" + html.escape(safe) + "</pre>"
         self.artifact_browser.setHtml(safe, QUrl("https://preview.local/"))
         self._set_artifact_mode(mode)
