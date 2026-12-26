@@ -2567,6 +2567,7 @@ class MainWindow(QMainWindow):
             self.rebuild_model_cards()
 
     def image_card_clicked(self, entry: dict, saved: str) -> None:
+        # 모델 관리의 이미지 모델 카드는 다운로드를 시작하지 않고 이미지 생성 화면으로 이동한다.
         self.navigate("image")
         if saved:
             index = self.img_model.findData(saved)
@@ -2622,6 +2623,9 @@ class MainWindow(QMainWindow):
                 desc.setObjectName("Desc")
                 desc.setWordWrap(True)
                 box.addWidget(desc)
+                # 카드 안의 제목·설명 라벨을 눌러도 카드 클릭 이벤트가 부모까지 전달되게 한다.
+                for child in card.findChildren(QWidget):
+                    child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
                 self.card_grid.addWidget(card, row + index // 2, index % 2)
             row += (len(entries) + 1) // 2
 
