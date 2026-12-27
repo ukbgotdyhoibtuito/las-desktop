@@ -431,7 +431,7 @@ def reply_problem(history: list[dict], reply: str, drew: bool) -> str:
     """작은 로컬 모델의 흔한 실수를 찾는다. "image": 그림을 말로만 처리함, "language": 한국어 질문에 영어 답."""
     asked = [_text_of(m) for m in history if m.get("role") == "user"]
     wants_image = any(re.search(r"이미지|그림|사진|image|picture", text, re.I) for text in asked[-4:])
-    stalled = re.search(r"image_generate|generating image|생성(하겠|해 ?보겠|되었|됐|했|할까)|proceed|prompt|프롬프트",
+    stalled = re.search(r"image_generate|generating image|생성(하겠|해 ?보겠|되었|됐|했|할까)|제작 ?중|그릴 수|\[[^\]]*(이미지|사진)|proceed|prompt|프롬프트",
                         reply, re.I)
     if not drew and wants_image and stalled:
         return "image"
@@ -444,6 +444,27 @@ def reply_problem(history: list[dict], reply: str, drew: bool) -> str:
     return ""
 
 
+def text_tool_prompt() -> str:
+    """도구 호출 형식이 없는 모델(Gemma)에게 도구와 호출 방법을 글로 알려 준다."""
+    lines = [f"- {name}({', '.join(properties)}): {description}" for name, description, properties, _ in TOOL_SPECS]
+    return ("당신은 아래 도구를 실제로 실행할 수 있습니다.\n" + "\n".join(lines) +
+            '\n도구를 쓸 때는 다른 말 없이 이 JSON 하나만 답하세요: {"tool": "도구 이름", "arguments": {...}}\n'
+            '예: {"tool": "image_generate", "arguments": {"prompt": "a red rose in sunlight"}}\n'
+            "다음 메시지로 실행 결과를 받은 뒤에 답하세요. 도구가 필요 없으면 평소처럼 답하세요.")
+
+
+def parse_text_call(content: str) -> dict | None:
+    """답변 속 {"tool": ..., "arguments": ...} 를 도구 호출로 바꾼다."""
+    for match in re.finditer(r"\{", content):
+        try:
+            data, _ = json.JSONDecoder().raw_decode(content[match.start():])
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("tool") in TOOL_LABELS and isinstance(data.get("arguments", {}), dict):
+            return {"function": {"name": data["tool"], "arguments": data.get("arguments", {})}}
+    return None
+
+
 class AgentWorker(QThread):
     activity = Signal(str)
     thought = Signal(str)
@@ -452,8 +473,9 @@ class AgentWorker(QThread):
     completed = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, messages: list[dict]):
+    def __init__(self, messages: list[dict], text_tools: bool = False):
         super().__init__()
+        self.text_tools = text_tools
         self.messages = messages
         self.cancel_event = threading.Event()
 
@@ -470,6 +492,9 @@ class AgentWorker(QThread):
             "temperature": 0.15,
             "stream": False,
         }
+        if self.text_tools:
+            for key in ("tools", "tool_choice", "parallel_tool_calls"):
+                payload.pop(key)
         request = urllib.request.Request(
             API_BASE + "/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
@@ -485,6 +510,8 @@ class AgentWorker(QThread):
     def run(self) -> None:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
         system_prompt = "사용자가 쓰는 언어로 답하세요."
+        if self.text_tools:
+            system_prompt += "\n" + text_tool_prompt()
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(trim_messages(build_api_messages(self.messages), reserve=2400))
         tool_count = 0
@@ -500,6 +527,9 @@ class AgentWorker(QThread):
                 force = ""
                 content = message.get("content") or ""
                 tool_calls = message.get("tool_calls") or []
+                if self.text_tools:
+                    call = parse_text_call(content)
+                    tool_calls = [call] if call else []
                 if not tool_calls:
                     problem = reply_problem(self.messages, content, drew)
                     if problem and problem not in retried:  # 종류마다 한 번만 다시 시킨다
@@ -515,8 +545,10 @@ class AgentWorker(QThread):
                     self.completed.emit(content or "모델이 텍스트 응답을 반환하지 않았습니다.")
                     return
                 assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
+                if self.text_tools:
+                    assistant_message = {"role": "assistant", "content": content}
                 messages.append(assistant_message)
-                note = content.replace("<think>", "").replace("</think>", "").strip()
+                note = "" if self.text_tools else content.replace("<think>", "").replace("</think>", "").strip()
                 if note:
                     self.thought.emit(note[:240])
 
@@ -578,11 +610,11 @@ class AgentWorker(QThread):
                         if name == "terminal_run":
                             event["note"] = f"종료 코드 {result.get('exit_code')}"
                     self.tool_event.emit(dict(event))
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": call.get("id", f"tool-{tool_count}"),
-                        "content": json.dumps(result, ensure_ascii=False),
-                    })
+                    output = json.dumps(result, ensure_ascii=False)
+                    messages.append({"role": "user", "content": f"도구 실행 결과 ({name}): {output}"}
+                                    if self.text_tools else
+                                    {"role": "tool", "tool_call_id": call.get("id", f"tool-{tool_count}"),
+                                     "content": output})
                     if "error" in result:
                         self.activity.emit(f"도구 오류: {result['error']}")
                     elif result.get("cancelled"):

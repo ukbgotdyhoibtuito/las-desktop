@@ -3880,7 +3880,8 @@ class MainWindow(QMainWindow):
             self.task_timeline = TaskTimeline()
             self.answer_label.parentWidget().layout().insertWidget(0, self.task_timeline)
             self.answer_label.hide()
-            self.worker = AgentWorker(messages)
+            loaded = self.engine.model_path
+            self.worker = AgentWorker(messages, text_tools=bool(loaded) and "gemma" in Path(loaded).name.lower())
             self.worker.activity.connect(self.agent_activity)
             self.worker.thought.connect(self.agent_thought)
             self.worker.tool_event.connect(self.agent_tool_event)
