@@ -20,7 +20,7 @@ from mdit_py_plugins.tasklists import tasklists_plugin
 from PySide6.QtWidgets import (QStyledItemDelegate, 
     QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
+    QMessageBox, QPlainTextEdit, QTextEdit, QProgressBar, QPushButton, QScrollArea, QTextBrowser, QDockWidget,
     QSplitter, QStackedWidget, QSizePolicy, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget,
 )
 
@@ -204,7 +204,7 @@ QFrame#Composer QPlainTextEdit{background:transparent;border:0;border-radius:0;p
 QFrame#Composer QPlainTextEdit:focus{border:0;}
 QLineEdit,QComboBox,QSpinBox{background:@fi;border:1px solid transparent;border-radius:12px;padding:7px 12px;min-height:24px;}
 QLineEdit:focus,QComboBox:focus,QSpinBox:focus{border-color:@focus;}
-QPlainTextEdit{background:@fi;border:1px solid transparent;border-radius:12px;padding:8px;selection-background-color:@accent;}
+QPlainTextEdit,QTextEdit#ApprovalDetail{background:@fi;border:1px solid transparent;border-radius:12px;padding:8px;selection-background-color:@accent;}
 QPlainTextEdit:focus{border-color:@focus;}
 QListWidget#History{background:transparent;border:0;}
 QListWidget#History::item{padding:8px 10px;border-radius:12px;color:@muted;}
@@ -3945,10 +3945,15 @@ class MainWindow(QMainWindow):
             caption = QLabel("상세")
             caption.setObjectName("Muted")
             box.addWidget(caption)
-            detail = QPlainTextEdit(info["detail"])
+            detail = QTextEdit()  # 픽셀 단위로 스크롤되어 끝에 빈 줄이 남지 않는다
+            detail.setPlainText(info["detail"])
+            detail.setObjectName("ApprovalDetail")
             detail.setReadOnly(True)
             detail.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
-            detail.setFixedHeight(max(52, min(170, 26 * (info["detail"].count("\n") + 1) + 22)))
+            detail.setFixedHeight(170)
+            detail.document().documentLayout().documentSizeChanged.connect(  # 내용 높이에 맞춘다
+                lambda size, box=detail: box.setFixedHeight(
+                    min(170, int(size.height()) + box.height() - box.viewport().height())))
             box.addWidget(detail)
         impact = QLabel(info.get("impact", ""))
         impact.setWordWrap(True)
