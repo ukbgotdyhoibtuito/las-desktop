@@ -430,7 +430,7 @@ def approval_info(name: str, args: dict) -> dict:
             f"CFG Scale: {cfg}\n"
             f"Seed: {'자동 생성' if str(seed) == '-1' else seed}\n"
             f"네거티브 프롬프트: {negative if negative else '없음'}\n"
-            f"프롬프트:\n{prompt[:1800]}"
+            f"프롬프트: {prompt[:1800]}"
         )
         if len(prompt) > 1800:
             detail += "\n… (프롬프트 일부만 표시)"
