@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 import shutil
@@ -10,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QSize, Qt, QTimer, QUrl, QRect, QRectF
+from PySide6.QtCore import QByteArray, QElapsedTimer, QPoint, QPointF, QSize, Qt, QTimer, QUrl, QRect, QRectF
 from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextCursor,
                            QShortcut)
 from PySide6.QtSvg import QSvgRenderer
@@ -864,6 +865,32 @@ TASK_ICONS = {
 }
 
 
+class SpinStar(QWidget):
+    """돌면서 커졌다 작아지는 별. 태스크가 진행 중임을 알려 준다."""
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(22, 22)
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+        self.timer.start(30)
+
+    def paintEvent(self, event) -> None:
+        seconds = self.clock.elapsed() / 1000
+        phase = (seconds % 1.6) / 1.6
+        eased = phase * phase * (3 - 2 * phase)
+        size = 7.5 + 2.5 * math.sin(phase * math.pi)
+        path = QPainterPath(QPointF(0, -size))
+        for x, y in ((size, 0), (0, size), (-size, 0), (0, -size)):
+            path.quadTo(QPointF(0, 0), QPointF(x, y))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(self.width() / 2, self.height() / 2)
+        painter.rotate(eased * 180)
+        painter.fillPath(path, QColor(PALETTES["dark"]["accent"]))
+
+
 class TaskTimeline(QWidget):
     """제미나이식 진행 타임라인: 생각은 세로선, 도구는 아이콘 줄, 끝나면 접힌다."""
 
@@ -879,7 +906,13 @@ class TaskTimeline(QWidget):
         self.head.setObjectName("TaskHead")
         self.head.setCursor(Qt.CursorShape.PointingHandCursor)
         self.head.clicked.connect(lambda checked=False: self.toggle())
-        box.addWidget(self.head)
+        head_row = QHBoxLayout()
+        head_row.setContentsMargins(0, 0, 0, 0)
+        head_row.setSpacing(6)
+        self.star = SpinStar()
+        head_row.addWidget(self.star)
+        head_row.addWidget(self.head, 1)
+        box.addLayout(head_row)
         self.body = QVBoxLayout()
         self.body.setSpacing(0)
         box.addLayout(self.body)
@@ -898,8 +931,11 @@ class TaskTimeline(QWidget):
 
     def update_head(self) -> None:
         arrow = "⌄" if self.expanded else "›"
+        self.star.setVisible(self.running)
+        if not self.running:
+            self.star.timer.stop()
         if self.running:
-            self.head.setText(f"{'✦' if self.frame % 2 == 0 else '✧'}  생각하는 중…   {arrow}")
+            self.head.setText(f"생각하는 중{'.' * (self.frame % 3 + 1)}   {arrow}")
         else:
             self.head.setText(f"{self.title}   {arrow}")
 

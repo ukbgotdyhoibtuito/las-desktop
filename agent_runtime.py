@@ -299,7 +299,7 @@ TOOL_SPECS = [
     ("workspace_delete_file", "작업공간 내부 파일을 삭제합니다. 사용자 승인이 필요합니다.", {"path": {"type": "string"}}, ["path"]),
     ("workspace_create_directory", "새 폴더를 만듭니다. 사용자 승인이 필요합니다.", {"path": {"type": "string"}}, ["path"]),
     ("workspace_move_file", "작업공간 내부 텍스트 파일을 이동합니다. 사용자 승인이 필요합니다.", {"source": {"type": "string"}, "destination": {"type": "string"}}, ["source", "destination"]),
-    ("image_generate", "로컬 이미지 모델로 그림을 생성해 라이브러리에 저장합니다. 영어 프롬프트가 잘 맞습니다. 실행할 때마다 사용자 승인이 필요합니다. 수 분 걸릴 수 있습니다.", {"prompt": {"type": "string"}, "negative_prompt": {"type": "string"}, "width": {"type": "integer", "description": "256~1024, 기본 512"}, "height": {"type": "integer", "description": "256~1024, 기본 512"}, "steps": {"type": "integer"}}, ["prompt"]),
+    ("image_generate", "로컬 이미지 모델로 그림을 생성해 라이브러리에 저장합니다. 영어 프롬프트가 잘 맞습니다. 실행할 때마다 사용자 승인이 필요합니다. 수 분 걸릴 수 있습니다.", {"prompt": {"type": "string"}, "negative_prompt": {"type": "string"}, "width": {"type": "integer", "description": "256~1024, 기본 512"}, "height": {"type": "integer", "description": "256~1024, 기본 512"}}, ["prompt"]),
     ("terminal_run", "작업공간 폴더에서 터미널 명령을 실행합니다. 실행할 때마다 사용자 승인이 필요합니다. 60초 제한.", {"command": {"type": "string"}, "cwd": {"type": "string", "description": "작업공간 안의 상대 폴더. 기본값은 ."}}, ["command"]),
     ("memory_list", "저장된 로컬 에이전트 메모리를 조회합니다.", {"category": {"type": "string"}}, []),
     ("memory_save", "로컬 에이전트 메모리를 저장합니다. 사용자 승인이 필요합니다.", {"category": {"type": "string"}, "content": {"type": "string"}}, ["category", "content"]),
@@ -340,7 +340,7 @@ def _image_generate(arguments: dict) -> dict:
     if not models:
         return {"error": "받아 둔 이미지 모델이 없습니다. 사용자가 '이미지 생성' 화면에서 모델을 먼저 받아야 합니다."}
     path = generate_image(arguments["prompt"], models[0], arguments.get("negative_prompt", ""),
-                          arguments.get("width", 512), arguments.get("height", 512), arguments.get("steps"))
+                          arguments.get("width", 512), arguments.get("height", 512))  # 스텝은 이미지 모델에 맞는 값을 쓴다
     return {"saved": f"outputs/{path.name}", "model": models[0].name, "note": "라이브러리에서 볼 수 있습니다."}
 
 
@@ -420,7 +420,7 @@ def approval_info(name: str, args: dict) -> dict:
             defaults = {"steps": 20, "cfg": 7.0}
         width = max(256, min(1024, int(args.get("width", 512) or 512))) // 64 * 64
         height = max(256, min(1024, int(args.get("height", 512) or 512))) // 64 * 64
-        steps = max(1, min(60, int(args.get("steps", defaults["steps"]) or defaults["steps"])))
+        steps = defaults["steps"]
         cfg = args.get("cfg", defaults["cfg"])
         seed = args.get("seed", -1)
         detail = (
