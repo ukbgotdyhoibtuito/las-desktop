@@ -306,23 +306,6 @@ TOOL_SPECS = [
     ("memory_delete", "저장된 로컬 에이전트 메모리를 삭제합니다. 사용자 승인이 필요합니다.", {"memory_id": {"type": "integer"}}, ["memory_id"]),
 ]
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": name,
-            "description": description,
-            "parameters": {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-                "additionalProperties": False,
-            },
-        },
-    }
-    for name, description, properties, required in TOOL_SPECS
-]
-
 MUTATING_TOOLS = {
     "workspace_create_file", "workspace_write_file", "workspace_delete_file",
     "workspace_create_directory", "workspace_move_file", "memory_save", "memory_delete", "terminal_run", "image_generate",
@@ -420,49 +403,32 @@ def approval_summary(name: str, args: dict) -> str:
     return text + (f"\n\n{info['detail']}" if info["detail"] else "")
 
 
-def _text_of(message: dict) -> str:
-    content = message.get("content") or ""
-    if isinstance(content, list):
-        content = " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-    return str(content)
+ANSWER_MARK = '{"type": "answer"}'
 
 
-def reply_problem(history: list[dict], reply: str, drew: bool) -> str:
-    """작은 로컬 모델의 흔한 실수를 찾는다. "image": 그림을 말로만 처리함, "language": 한국어 질문에 영어 답."""
-    asked = [_text_of(m) for m in history if m.get("role") == "user"]
-    wants_image = any(re.search(r"이미지|그림|사진|image|picture", text, re.I) for text in asked[-4:])
-    stalled = re.search(r"image_generate|generating image|생성(하겠|해 ?보겠|되었|됐|했|할까)|제작 ?중|그릴 수|\[[^\]]*(이미지|사진)|proceed|prompt|프롬프트",
-                        reply, re.I)
-    if not drew and wants_image and stalled:
-        return "image"
-    korean = any(re.search(r"[가-힣]", text) for text in asked)
-    outside_code = re.sub(r"```.*?```", "", reply, flags=re.S)
-    hangul = len(re.findall(r"[가-힣]", outside_code))
-    latin = len(re.findall(r"[A-Za-z]", outside_code))
-    if korean and latin > 40 and hangul * 4 < latin:
-        return "language"
-    return ""
-
-
-def text_tool_prompt() -> str:
-    """도구 호출 형식이 없는 모델(Gemma)에게 도구와 호출 방법을 글로 알려 준다."""
+def system_prompt() -> str:
+    """JSON 사용법과 도구 목록. 모델 종류와 상관없이 똑같이 쓴다."""
     lines = [f"- {name}({', '.join(properties)}): {description}" for name, description, properties, _ in TOOL_SPECS]
-    return ("당신은 아래 도구를 실제로 실행할 수 있습니다.\n" + "\n".join(lines) +
-            '\n도구를 쓸 때는 다른 말 없이 이 JSON 하나만 답하세요: {"tool": "도구 이름", "arguments": {...}}\n'
-            '예: {"tool": "image_generate", "arguments": {"prompt": "a red rose in sunlight"}}\n'
-            "다음 메시지로 실행 결과를 받은 뒤에 답하세요. 도구가 필요 없으면 평소처럼 답하세요.")
+    return ('도구를 쓰려면 이 JSON 하나만 출력하세요.\n'
+            '{"type": "tool", "tool": "도구 이름", "arguments": {}}\n'
+            f'답변할 때는 첫 줄에 {ANSWER_MARK} 를 쓰고 그 아래에 답변을 쓰세요.\n\n'
+            '도구 목록:\n' + "\n".join(lines))
 
 
-def parse_text_call(content: str) -> dict | None:
-    """답변 속 {"tool": ..., "arguments": ...} 를 도구 호출로 바꾼다."""
-    for match in re.finditer(r"\{", content):
+def parse_reply(content: str) -> tuple[dict | None, str]:
+    """(도구 호출, 글)을 돌려준다. 도구 호출이 아니면 글이 최종 답변이다."""
+    text = content.strip()
+    mark = re.match(r'(?:```(?:json)?\s*)?\{\s*"type"\s*:\s*"answer"\s*\}(?:\s*```)?', text)
+    if mark:
+        return None, text[mark.end():].strip()
+    for match in re.finditer(r"\{", text):
         try:
-            data, _ = json.JSONDecoder().raw_decode(content[match.start():])
+            data, _ = json.JSONDecoder().raw_decode(text[match.start():])
         except ValueError:
             continue
-        if isinstance(data, dict) and data.get("tool") in TOOL_LABELS and isinstance(data.get("arguments", {}), dict):
-            return {"function": {"name": data["tool"], "arguments": data.get("arguments", {})}}
-    return None
+        if isinstance(data, dict) and data.get("type") == "tool":
+            return data, text[:match.start()].replace("```json", "").strip(" \n`")
+    return None, text
 
 
 class AgentWorker(QThread):
@@ -473,28 +439,16 @@ class AgentWorker(QThread):
     completed = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, messages: list[dict], text_tools: bool = False):
+    def __init__(self, messages: list[dict]):
         super().__init__()
-        self.text_tools = text_tools
         self.messages = messages
         self.cancel_event = threading.Event()
 
     def stop(self) -> None:
         self.cancel_event.set()
 
-    def _request_completion(self, messages: list[dict], force: str = "") -> dict:
-        payload = {
-            "model": "local-ai-studio",
-            "messages": messages,
-            "tools": [tool for tool in TOOLS if tool["function"]["name"] == force] if force else TOOLS,
-            "tool_choice": "required" if force else "auto",
-            "parallel_tool_calls": False,
-            "temperature": 0.15,
-            "stream": False,
-        }
-        if self.text_tools:
-            for key in ("tools", "tool_choice", "parallel_tool_calls"):
-                payload.pop(key)
+    def _request_completion(self, messages: list[dict]) -> str:
+        payload = {"model": "local-ai-studio", "messages": messages, "temperature": 0.15, "stream": False}
         request = urllib.request.Request(
             API_BASE + "/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
@@ -505,122 +459,93 @@ class AgentWorker(QThread):
         choices = result.get("choices") or []
         if not choices:
             raise RuntimeError("모델이 응답을 반환하지 않았습니다.")
-        return choices[0].get("message") or {}
+        return (choices[0].get("message") or {}).get("content") or ""
 
     def run(self) -> None:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
-        system_prompt = "사용자가 쓰는 언어로 답하세요."
-        if self.text_tools:
-            system_prompt += "\n" + text_tool_prompt()
-        messages = [{"role": "system", "content": system_prompt}]
-        messages.extend(trim_messages(build_api_messages(self.messages), reserve=2400))
+        history = [{**item, "content": f"{ANSWER_MARK}\n{item['content']}"} if item.get("role") == "assistant" else item
+                   for item in build_api_messages(self.messages)]
+        messages = [{"role": "system", "content": system_prompt()}]
+        messages.extend(trim_messages(history, reserve=2400))
         tool_count = 0
         denied: set[str] = set()
-        force, retried, drew = "", set(), False
         try:
             for step in range(MAX_AGENT_STEPS):
                 if self.cancel_event.is_set():
                     self.completed.emit("태스크를 중지했습니다.")
                     return
                 self.activity.emit("thinking")
-                message = self._request_completion(messages, force)
-                force = ""
-                content = message.get("content") or ""
-                tool_calls = message.get("tool_calls") or []
-                if self.text_tools:
-                    call = parse_text_call(content)
-                    tool_calls = [call] if call else []
-                if not tool_calls:
-                    problem = reply_problem(self.messages, content, drew)
-                    if problem and problem not in retried:  # 종류마다 한 번만 다시 시킨다
-                        retried.add(problem)
-                        messages.append({"role": "assistant", "content": content})
-                        if problem == "image":
-                            force = "image_generate"
-                            nudge = "말로만 하지 말고 지금 image_generate 도구를 호출하세요. 프롬프트는 직접 영어로 쓰세요."
-                        else:
-                            nudge = "방금 답변을 한국어로 다시 작성하세요."
-                        messages.append({"role": "user", "content": nudge})
-                        continue
-                    self.completed.emit(content or "모델이 텍스트 응답을 반환하지 않았습니다.")
+                content = self._request_completion(messages)
+                call, text = parse_reply(content.replace("<think>", "").replace("</think>", ""))
+                if not call:
+                    self.completed.emit(text or "모델이 텍스트 응답을 반환하지 않았습니다.")
                     return
-                assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
-                if self.text_tools:
-                    assistant_message = {"role": "assistant", "content": content}
-                messages.append(assistant_message)
-                note = "" if self.text_tools else content.replace("<think>", "").replace("</think>", "").strip()
-                if note:
-                    self.thought.emit(note[:240])
+                messages.append({"role": "assistant", "content": content})
+                if text:
+                    self.thought.emit(text[:240])
 
-                for call in tool_calls:
-                    if self.cancel_event.is_set():
-                        self.completed.emit("태스크를 중지했습니다.")
-                        return
-                    tool_count += 1
-                    if tool_count > MAX_TOOL_CALLS:
-                        self.completed.emit("이번 요청의 도구 실행 한도에 도달했습니다. 작업을 나누어 다시 요청해 주세요.")
-                        return
-                    function = call.get("function") or {}
-                    name = function.get("name", "")
-                    raw_arguments = function.get("arguments") or "{}"
-                    event = {"id": f"{tool_count}", "name": name, "label": TOOL_LABELS.get(name, name), "target": "", "state": "running", "note": ""}
-                    drew = drew or name == "image_generate"
-                    try:
-                        arguments = json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
-                        if not isinstance(arguments, dict):
-                            raise ValueError("도구 인수는 JSON 객체여야 합니다.")
-                        event["target"] = tool_target(name, arguments)
-                        signature = name + json.dumps(arguments, sort_keys=True, ensure_ascii=False)
-                        if name in MUTATING_TOOLS:
-                            if signature in denied:
-                                result = {"cancelled": True, "message": "이미 거부된 요청입니다. 같은 작업을 다시 요청하지 말고 다른 방법을 찾으세요."}
-                                event["state"] = "denied"
-                                event["note"] = "이미 거부한 요청이라 다시 묻지 않았습니다."
-                            else:
-                                event["state"] = "waiting"
-                                self.tool_event.emit(dict(event))
-                                approval = ApprovalRequest(name, arguments, approval_summary(name, arguments),
-                                                           approval_info(name, arguments))
-                                self.activity.emit("사용자 승인을 기다리고 있습니다…")
-                                self.approval_requested.emit(approval)
-                                if not approval.event.wait(300):
-                                    result = {"error": "사용자 승인 대기 시간이 초과되었습니다."}
-                                elif not approval.approved:
-                                    denied.add(signature)
-                                    result = {"cancelled": True, "message": (
-                                        "사용자가 이 작업을 거부했습니다. 같은 작업을 다시 요청하지 마세요. "
-                                        "이 권한 없이 가능한 대체 방법으로 계획을 고치거나, 불가능하면 사용자에게 설명하세요.")}
-                                    event["state"] = "denied"
-                                else:
-                                    event["state"] = "running"
-                                    self.tool_event.emit(dict(event))
-                                    result = execute_tool(name, arguments)
+                if self.cancel_event.is_set():
+                    self.completed.emit("태스크를 중지했습니다.")
+                    return
+                tool_count += 1
+                if tool_count > MAX_TOOL_CALLS:
+                    self.completed.emit("이번 요청의 도구 실행 한도에 도달했습니다. 작업을 나누어 다시 요청해 주세요.")
+                    return
+                name = str(call.get("tool", ""))
+                arguments = call.get("arguments") or {}
+                event = {"id": f"{tool_count}", "name": name, "label": TOOL_LABELS.get(name, name), "target": "", "state": "running", "note": ""}
+                try:
+                    if not isinstance(arguments, dict):
+                        raise ValueError("도구 인수는 JSON 객체여야 합니다.")
+                    event["target"] = tool_target(name, arguments)
+                    signature = name + json.dumps(arguments, sort_keys=True, ensure_ascii=False)
+                    if name in MUTATING_TOOLS:
+                        if signature in denied:
+                            result = {"cancelled": True, "message": "이미 거부된 요청입니다. 같은 작업을 다시 요청하지 말고 다른 방법을 찾으세요."}
+                            event["state"] = "denied"
+                            event["note"] = "이미 거부한 요청이라 다시 묻지 않았습니다."
                         else:
+                            event["state"] = "waiting"
                             self.tool_event.emit(dict(event))
-                            result = execute_tool(name, arguments)
-                        if name == "image_generate" and isinstance(result, dict) and result.get("saved"):
-                            event["image"] = result["saved"]
-                    except Exception as exc:
-                        result = {"error": str(exc)}
-                    if "error" in result:
-                        event["state"] = "error"
-                        event["note"] = str(result["error"])[:300]
-                    elif event["state"] not in ("denied",):
-                        event["state"] = "done"
-                        if name == "terminal_run":
-                            event["note"] = f"종료 코드 {result.get('exit_code')}"
-                    self.tool_event.emit(dict(event))
-                    output = json.dumps(result, ensure_ascii=False)
-                    messages.append({"role": "user", "content": f"도구 실행 결과 ({name}): {output}"}
-                                    if self.text_tools else
-                                    {"role": "tool", "tool_call_id": call.get("id", f"tool-{tool_count}"),
-                                     "content": output})
-                    if "error" in result:
-                        self.activity.emit(f"도구 오류: {result['error']}")
-                    elif result.get("cancelled"):
-                        self.activity.emit("사용자가 작업을 거부했습니다.")
+                            approval = ApprovalRequest(name, arguments, approval_summary(name, arguments),
+                                                       approval_info(name, arguments))
+                            self.activity.emit("사용자 승인을 기다리고 있습니다…")
+                            self.approval_requested.emit(approval)
+                            if not approval.event.wait(300):
+                                result = {"error": "사용자 승인 대기 시간이 초과되었습니다."}
+                            elif not approval.approved:
+                                denied.add(signature)
+                                result = {"cancelled": True, "message": (
+                                    "사용자가 이 작업을 거부했습니다. 같은 작업을 다시 요청하지 마세요. "
+                                    "이 권한 없이 가능한 대체 방법으로 계획을 고치거나, 불가능하면 사용자에게 설명하세요.")}
+                                event["state"] = "denied"
+                            else:
+                                event["state"] = "running"
+                                self.tool_event.emit(dict(event))
+                                result = execute_tool(name, arguments)
                     else:
-                        self.activity.emit(f"도구 실행 완료: {name}")
+                        self.tool_event.emit(dict(event))
+                        result = execute_tool(name, arguments)
+                    if name == "image_generate" and isinstance(result, dict) and result.get("saved"):
+                        event["image"] = result["saved"]
+                except Exception as exc:
+                    result = {"error": str(exc)}
+                if "error" in result:
+                    event["state"] = "error"
+                    event["note"] = str(result["error"])[:300]
+                elif event["state"] not in ("denied",):
+                    event["state"] = "done"
+                    if name == "terminal_run":
+                        event["note"] = f"종료 코드 {result.get('exit_code')}"
+                self.tool_event.emit(dict(event))
+                messages.append({"role": "user", "content": json.dumps(
+                    {"type": "tool_result", "tool": name, "result": result}, ensure_ascii=False)})
+                if "error" in result:
+                    self.activity.emit(f"도구 오류: {result['error']}")
+                elif result.get("cancelled"):
+                    self.activity.emit("사용자가 작업을 거부했습니다.")
+                else:
+                    self.activity.emit(f"도구 실행 완료: {name}")
             self.completed.emit("최대 작업 단계에 도달했습니다. 남은 작업이 있으면 이어서 요청해 주세요.")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:1000]
