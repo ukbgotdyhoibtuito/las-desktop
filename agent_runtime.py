@@ -418,17 +418,15 @@ def system_prompt() -> str:
 def parse_reply(content: str) -> tuple[dict | None, str]:
     """(도구 호출, 글)을 돌려준다. 도구 호출이 아니면 글이 최종 답변이다."""
     text = content.strip()
-    mark = re.match(r'(?:```(?:json)?\s*)?\{\s*"type"\s*:\s*"answer"\s*\}(?:\s*```)?', text)
-    if mark:
-        return None, text[mark.end():].strip()
     for match in re.finditer(r"\{", text):
         try:
             data, _ = json.JSONDecoder().raw_decode(text[match.start():])
         except ValueError:
             continue
         if isinstance(data, dict) and data.get("type") == "tool":
-            return data, text[:match.start()].replace("```json", "").strip(" \n`")
-    return None, text
+            note = re.sub(r'\{\s*"type"\s*:\s*"answer"\s*\}|```(?:json)?', "", text[:match.start()])
+            return data, note.strip()
+    return None, re.sub(r'^(?:```(?:json)?\s*)?\{\s*"type"\s*:\s*"answer"\s*\}(?:\s*```)?', "", text).strip()
 
 
 class AgentWorker(QThread):

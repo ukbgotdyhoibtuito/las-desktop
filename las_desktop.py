@@ -3536,7 +3536,10 @@ class MainWindow(QMainWindow):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(2)
         column.addWidget(row)
-        column.addLayout(actions)
+        label.action_bar = QWidget()
+        label.action_bar.setLayout(actions)
+        actions.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(label.action_bar)
         self.messages.insertWidget(max(0, self.messages.count() - 1), group)
         self.scroll_to_bottom()
         return label
@@ -3869,6 +3872,7 @@ class MainWindow(QMainWindow):
         self.input.clear()
         self.answer = ""
         self.answer_label = self.bubble("assistant", "태스크를 준비하고 있어요…" if self.agent_mode.isChecked() else "생성 중…")
+        self.answer_label.action_bar.hide()  # 답변이 다 오기 전에는 복사 등을 숨긴다
         messages = self.load_chat_messages(self.chat_id)
         if not self.engine.projector_path:
             # 비전 인코더 없이 실행 중이면 이전 이미지를 빼야 엔진이 거절하지 않는다
@@ -4006,6 +4010,7 @@ class MainWindow(QMainWindow):
             label.raw_text = answer  # 복사 버튼은 답변 전체를 복사한다
 
     def agent_done(self, answer: str) -> None:
+        self.answer_label.action_bar.show()
         self.answer = answer
         timeline = self.task_timeline
         timeline.finish(self.task_title)
@@ -4031,6 +4036,7 @@ class MainWindow(QMainWindow):
             bar.setValue(bar.maximum())
 
     def chat_done(self, stats: dict) -> None:
+        self.answer_label.action_bar.show()
         if self.answer:
             self.db.execute(
                 "INSERT INTO messages(chat_id,role,content,created) VALUES(?,?,?,?)",
@@ -4050,6 +4056,7 @@ class MainWindow(QMainWindow):
         self.status.setText(" · ".join(parts) if parts else f"● {self.engine.backend.upper()} 엔진")
 
     def chat_error(self, message: str) -> None:
+        self.answer_label.action_bar.show()
         self.answer_label.setText(self.answer + "\n\n오류: " + message)
         if isinstance(self.worker, AgentWorker):
             self.task_timeline.finish("작업을 끝내지 못했어요", "작업 중단")
