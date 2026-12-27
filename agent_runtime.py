@@ -416,7 +416,6 @@ def approval_info(name: str, args: dict) -> dict:
             model_name = models[0].name if models else "설치된 이미지 모델 없음"
             defaults = default_params(models[0]) if models else {"steps": 20, "cfg": 7.0}
         except Exception:
-            models = []
             model_name = "모델 정보를 확인할 수 없음"
             defaults = {"steps": 20, "cfg": 7.0}
         width = max(256, min(1024, int(args.get("width", 512) or 512))) // 64 * 64
