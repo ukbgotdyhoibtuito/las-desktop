@@ -366,34 +366,103 @@ def execute_tool(name: str, arguments: dict) -> dict:
 
 
 def approval_info(name: str, args: dict) -> dict:
-    """승인 창에 보여줄 사람이 읽기 쉬운 정보."""
+    """승인 창에 작업 대상과 실행 내용을 구체적으로 표시한다."""
     label = TOOL_LABELS.get(name, name)
     target = tool_target(name, args)
     detail = ""
-    impact = "앱 내부 작업공간의 파일만 바뀝니다."
+    impact = "작업공간 내부에서 수행되는 작업입니다."
     risky = False
-    if name in ("workspace_create_file", "workspace_write_file"):
+
+    if name == "workspace_create_file":
         content = str(args.get("content", ""))
-        detail = f"{len(content.encode('utf-8')):,} 바이트를 씁니다.\n\n" + content[:900] + ("\n…" if len(content) > 900 else "")
-        if name == "workspace_write_file":
-            impact = "기존 파일의 내용이 새 내용으로 완전히 바뀝니다."
-            risky = True
-    elif name == "workspace_delete_file":
-        impact = "파일이 삭제되며 되돌릴 수 없습니다."
+        size = len(content.encode("utf-8"))
+        detail = f"작업: 새 텍스트 파일 생성\\n내용 크기: {size:,}바이트\\n최대 허용 크기: 512KB\\n\\n생성할 내용:\\n{content[:1800]}"
+        if len(content) > 1800:
+            detail += "\\n… (일부 내용만 표시)"
+        impact = "지정한 경로에 새 파일을 만듭니다. 상위 폴더가 없으면 함께 생성합니다. 같은 경로에 파일이 이미 있으면 실행되지 않습니다."
+    elif name == "workspace_write_file":
+        content = str(args.get("content", ""))
+        size = len(content.encode("utf-8"))
+        detail = f"작업: 기존 파일 전체 덮어쓰기\\n새 내용 크기: {size:,}바이트\\n최대 허용 크기: 512KB\\n\\n기록할 내용:\\n{content[:1800]}"
+        if len(content) > 1800:
+            detail += "\\n… (일부 내용만 표시)"
+        impact = "기존 파일의 내용 전체가 새 내용으로 교체됩니다. 기존 내용을 보존하거나 일부만 수정하는 방식이 아닙니다."
         risky = True
+    elif name == "workspace_delete_file":
+        detail = "작업: 지정한 파일 1개 삭제\\n삭제 범위: 파일 자체만 (폴더 삭제는 지원하지 않음)"
+        impact = "파일이 작업공간에서 영구 삭제됩니다. 앱에서 되돌리기 기능을 제공하지 않습니다."
+        risky = True
+    elif name == "workspace_create_directory":
+        parent = str(Path(str(args.get("path", ""))).parent).replace("\\\\", "/")
+        detail = f"작업: 새 폴더 생성\\n상위 경로: {parent if parent != '.' else '작업공간 루트'}\\n기존 경로가 있으면 생성되지 않습니다."
+        impact = "작업공간 안에 새 폴더를 만듭니다. 기존 폴더나 파일은 변경하지 않습니다."
     elif name == "workspace_move_file":
-        impact = "파일 위치가 바뀝니다."
+        detail = f"작업: 텍스트 파일 이동 및 이름 변경 가능\\n출발 경로: {args.get('source', '')}\\n도착 경로: {args.get('destination', '')}\\n도착 경로의 상위 폴더가 없으면 함께 생성합니다."
+        impact = "원본 파일이 도착 경로로 이동합니다. 복사본을 만드는 작업이 아니며, 도착 경로가 이미 존재하면 실행되지 않습니다."
     elif name == "terminal_run":
         folder = str(args.get("cwd") or ".")
-        detail = f"실행 폴더: 작업공간/{folder}"
-        impact = ("명령은 작업공간 폴더에서 시작하지만, 명령 자체는 이 컴퓨터의 다른 파일과 프로그램에도 접근할 수 있습니다. "
-                  "내용을 확인하고 허용하세요. (60초 제한)")
+        command = str(args.get("command", ""))
+        detail = f"실행 위치: 작업공간/{folder}\\n실행 셸: {'PowerShell' if sys.platform == 'win32' else '/bin/sh'}\\n제한 시간: {TERMINAL_TIMEOUT}초\\n명령 길이: {len(command):,}/4,000자\\n\\n실행할 명령:\\n{command[:2400]}"
+        if len(command) > 2400:
+            detail += "\\n… (명령 일부만 표시)"
+        impact = "작업공간 폴더에서 시작하지만 명령 자체는 컴퓨터의 다른 파일·프로그램·네트워크에 접근할 수 있습니다. 명령을 확인한 뒤 허용하세요."
         risky = True
     elif name == "image_generate":
-        detail = "프롬프트: " + str(args.get("prompt", ""))[:600]
-        impact = "GPU/CPU를 수 분간 사용해 이미지를 만들고 앱의 outputs 폴더에 저장합니다."
-    elif name.startswith("memory_"):
-        impact = "앱 내부 메모리만 바뀝니다."
+        prompt = str(args.get("prompt", "")).strip()
+        negative = str(args.get("negative_prompt", "")).strip()
+        try:
+            from imagegen_runtime import default_params, list_image_models
+            models = sorted(list_image_models(), key=lambda p: p.stat().st_mtime, reverse=True)
+            model_name = models[0].name if models else "설치된 이미지 모델 없음"
+            defaults = default_params(models[0]) if models else {"steps": 20, "cfg": 7.0}
+        except Exception:
+            models = []
+            model_name = "모델 정보를 확인할 수 없음"
+            defaults = {"steps": 20, "cfg": 7.0}
+        width = max(256, min(1024, int(args.get("width", 512) or 512))) // 64 * 64
+        height = max(256, min(1024, int(args.get("height", 512) or 512))) // 64 * 64
+        steps = max(1, min(60, int(args.get("steps", defaults["steps"]) or defaults["steps"])))
+        cfg = args.get("cfg", defaults["cfg"])
+        seed = args.get("seed", -1)
+        detail = (
+            f"사용 모델: {model_name}\\n"
+            f"생성 크기: {width} × {height}px\\n"
+            f"생성 단계(Steps): {steps}단계\\n"
+            f"CFG Scale: {cfg}\\n"
+            f"Seed: {'자동 생성' if str(seed) == '-1' else seed}\\n"
+            f"네거티브 프롬프트: {negative if negative else '없음'}\\n"
+            f"프롬프트:\\n{prompt[:1800]}"
+        )
+        if len(prompt) > 1800:
+            detail += "\\n… (프롬프트 일부만 표시)"
+        impact = "이미지 생성 엔진을 실행해 GPU 또는 CPU 자원을 사용합니다. 생성된 PNG 파일은 앱의 outputs 폴더에 저장되며 라이브러리에서 확인할 수 있습니다. 모델에 따라 수 분 이상 걸릴 수 있습니다."
+    elif name == "memory_save":
+        category = str(args.get("category") or "general").strip()[:40] or "general"
+        content = str(args.get("content", "")).strip()
+        detail = f"저장 분류: {category}\\n내용 길이: {len(content)}자 (최대 2,000자)\\n\\n저장할 메모리:\\n{content[:1800]}"
+        if len(content) > 1800:
+            detail += "\\n… (일부 내용만 표시)"
+        impact = "앱 내부 SQLite 메모리 데이터베이스에 새 메모리 항목을 추가합니다. 기존 메모리는 수정하지 않습니다."
+    elif name == "memory_delete":
+        memory_id = args.get("memory_id")
+        detail = f"삭제할 메모리 ID: {memory_id}\\n작업: 해당 ID의 메모리 항목 1개 삭제"
+        try:
+            db = _memory_db()
+            try:
+                row = db.execute("SELECT category, content FROM agent_memory WHERE id=?", (int(memory_id),)).fetchone()
+            finally:
+                db.close()
+            if row:
+                detail += f"\\n분류: {row[0]}\\n내용:\\n{str(row[1])[:1200]}"
+                if len(str(row[1])) > 1200:
+                    detail += "\\n… (일부 내용만 표시)"
+            else:
+                detail += "\\n해당 ID의 메모리를 찾을 수 없습니다. 실행 시 오류가 발생할 수 있습니다."
+        except Exception:
+            detail += "\\n메모리의 실제 내용을 불러오지 못했습니다."
+        impact = "선택한 메모리 항목이 앱 내부 데이터베이스에서 영구 삭제됩니다."
+        risky = True
+
     return {"label": label, "target": target, "detail": detail, "impact": impact, "risky": risky}
 
 
