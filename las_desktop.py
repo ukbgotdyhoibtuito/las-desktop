@@ -3391,7 +3391,7 @@ class MainWindow(QMainWindow):
     def load_chat_messages(self, chat_id: int) -> list[dict]:
         loaded = []
         rows = self.db.execute(
-            "SELECT id,role,content FROM messages WHERE chat_id=? ORDER BY id", (chat_id,)
+            "SELECT id,role,content,timeline FROM messages WHERE chat_id=? ORDER BY id", (chat_id,)
         ).fetchall()
         for row in rows:
             attachments = self.db.execute(
@@ -3411,7 +3411,12 @@ class MainWindow(QMainWindow):
                             extra.append(attachment_text(path))
                 except (ValueError, OSError):
                     continue
-            loaded.append({"role": row["role"], "content": "\n\n".join([row["content"], *extra]), "images": images})
+            try:
+                steps = json.loads(row["timeline"] or "{}").get("steps", [])
+            except ValueError:
+                steps = []
+            loaded.append({"role": row["role"], "content": "\n\n".join([row["content"], *extra]), "images": images,
+                           "steps": steps})
         return loaded
 
     def clear_messages(self) -> None:
@@ -3976,7 +3981,8 @@ class MainWindow(QMainWindow):
         if event.get("note"):
             detail = f"{detail}\n{event['note']}".strip()
         self.task_timeline.add({"key": f"tool{event['id']}", "icon": icon,
-                                "text": event.get("label", name) + state, "detail": detail})
+                                "text": event.get("label", name) + state, "detail": detail,
+                                "call": event.get("call"), "result": event.get("result")})  # 다음 턴의 기억용
         if event.get("image") and event["image"] not in self.task_images:
             self.task_images.append(event["image"])
         self.scroll_to_bottom()

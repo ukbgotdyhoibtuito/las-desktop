@@ -483,6 +483,22 @@ def system_prompt() -> str:
             '도구 목록:\n' + "\n".join(lines))
 
 
+def task_history(messages: list[dict]) -> list[dict]:
+    """저장된 대화를 모델에게 줄 형태로 바꾼다. 지난 도구 호출과 결과도 함께 넣는다."""
+    history = []
+    for source, item in zip(messages, build_api_messages(messages)):
+        if item.get("role") == "assistant":
+            for step in source.get("steps") or []:
+                if step.get("call"):
+                    history.append({"role": "assistant", "content": json.dumps(step["call"], ensure_ascii=False)})
+                    history.append({"role": "user", "content": json.dumps(
+                        {"type": "tool_result", "tool": step["call"]["tool"], "result": step.get("result")},
+                        ensure_ascii=False)})
+            item = {**item, "content": f"{ANSWER_MARK}\n{item['content']}"}
+        history.append(item)
+    return history
+
+
 def parse_reply(content: str) -> tuple[dict | None, str]:
     """(도구 호출, 글)을 돌려준다. 도구 호출이 아니면 글이 최종 답변이다."""
     text = content.strip()
@@ -494,7 +510,10 @@ def parse_reply(content: str) -> tuple[dict | None, str]:
         if isinstance(data, dict) and data.get("type") == "tool":
             note = re.sub(r'\{\s*"type"\s*:\s*"answer"\s*\}|```(?:json)?', "", text[:match.start()])
             return data, note.strip()
-    return None, re.sub(r'^(?:```(?:json)?\s*)?\{\s*"type"\s*:\s*"answer"\s*\}(?:\s*```)?', "", text).strip()
+    answer = re.sub(r'^(?:```(?:json)?\s*)?\{\s*"type"\s*:\s*"answer"\s*\}(?:\s*```)?', "", text).strip()
+    if len(re.findall(r"^```", answer, flags=re.M)) % 2 and answer.endswith("```"):
+        answer = answer[:-3].rstrip()  # 짝 없는 펜스는 빈 코드 블록이 된다
+    return None, answer
 
 
 class AgentWorker(QThread):
@@ -529,10 +548,10 @@ class AgentWorker(QThread):
 
     def run(self) -> None:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
-        history = [{**item, "content": f"{ANSWER_MARK}\n{item['content']}"} if item.get("role") == "assistant" else item
-                   for item in build_api_messages(self.messages)]
-        messages = [{"role": "system", "content": system_prompt()}]
-        messages.extend(trim_messages(history, reserve=2400))
+        prompt = system_prompt()
+        messages = [{"role": "system", "content": prompt}]
+        # 시스템 프롬프트와 이번 턴에 쌓일 도구 결과만큼만 비워 둔다
+        messages.extend(trim_messages(task_history(self.messages), reserve=int(len(prompt) / 1.5) + 600))
         tool_count = 0
         denied: set[str] = set()
         try:
@@ -603,6 +622,8 @@ class AgentWorker(QThread):
                     event["state"] = "done"
                     if name == "terminal_run":
                         event["note"] = f"종료 코드 {result.get('exit_code')}"
+                event["call"] = {"type": "tool", "tool": name, "arguments": arguments}
+                event["result"] = json.dumps(result, ensure_ascii=False)[:400]  # 기록에는 앞부분만 남긴다
                 self.tool_event.emit(dict(event))
                 messages.append({"role": "user", "content": json.dumps(
                     {"type": "tool_result", "tool": name, "result": result}, ensure_ascii=False)})
