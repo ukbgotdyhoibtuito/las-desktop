@@ -495,7 +495,7 @@ class AgentWorker(QThread):
                 if self.cancel_event.is_set():
                     self.completed.emit("태스크를 중지했습니다.")
                     return
-                self.activity.emit(f"에이전트가 다음 작업을 판단하고 있습니다… ({step + 1}/{MAX_AGENT_STEPS})")
+                self.activity.emit("thinking")
                 message = self._request_completion(messages, force)
                 force = ""
                 content = message.get("content") or ""

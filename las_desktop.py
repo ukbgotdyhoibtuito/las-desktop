@@ -3895,8 +3895,8 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def agent_activity(self, message: str) -> None:
-        self.status.setText(message)
-        if message.startswith("에이전트가 다음 작업"):
+        # 진행 상황은 타임라인이 보여 주므로 채팅창 위에는 따로 띄우지 않는다
+        if message == "thinking":
             done = len(self.task_timeline.steps)
             self.task_timeline.add({"key": f"think{done}",
                                     "text": "작업 결과를 확인하는 중" if done else "요청을 살펴보는 중"})
@@ -4020,7 +4020,7 @@ class MainWindow(QMainWindow):
             self.db.commit()
         self.send.setText("↑")
         self.worker = None
-        self.status.setText("태스크 완료")
+        self.status.setText(f"● {self.engine.backend.upper()} 엔진")
         self.refresh_chats()
 
     def add_token(self, token: str) -> None:
