@@ -339,6 +339,18 @@ QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-he
 QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
 QPushButton#Copy:hover{background:@tn;}
 QLabel#Message{font-family:'Pretendard';font-size:15px;}
+QPushButton#ConnectorSection,QPushButton#ConnectorKind{border:0;background:transparent;color:@muted;border-radius:16px;padding:6px 14px;font-size:14px;min-height:20px;}
+QPushButton#ConnectorSection{font-size:17px;padding:9px 20px;border-radius:20px;min-height:22px;}
+QPushButton#ConnectorSection:hover,QPushButton#ConnectorKind:hover{color:@text;}
+QPushButton#ConnectorSection:checked,QPushButton#ConnectorKind:checked{background:@surface2;color:@text;font-weight:600;}
+QLineEdit#ConnectorSearch{background:@surface;border:1px solid @border;border-radius:12px;padding:0 14px;font-size:14px;}
+QLineEdit#ConnectorSearch:focus{border-color:@accent;}
+QPushButton#ConnectorRow{background:transparent;border:0;border-radius:16px;text-align:left;}
+QPushButton#ConnectorRow:hover{background:@surface2;}
+QPushButton#ConnectorRow QLabel{background:transparent;}
+QLabel#ConnectorName{font-size:15px;font-weight:600;}
+QLabel#ConnectorGroup{font-size:12px;font-weight:600;color:@muted;margin:12px 2px 4px 2px;}
+QLabel#ConnectorIcon{background:@surface;border:1px solid @border;}
 QFrame#CodeBlock{background:@surface;border:1px solid @border;border-radius:14px;}
 QFrame#CodeHead{background:transparent;border:0;border-bottom:1px solid @border;}
 QFrame#CodeBlock QPlainTextEdit{background:transparent;border:0;border-radius:0;padding:4px 10px 0 10px;font-family:Consolas,monospace;font-size:13px;}
@@ -891,6 +903,200 @@ class SpinStar(QWidget):
         painter.fillPath(path, QColor(PALETTES["dark"]["accent"]))
 
 
+# 웹 버전(local-ai-studio/app.js)의 커넥터 목록. (아이콘, 이름, 분류, 설명, 열 페이지, 데이터 전송, 사용 설명)
+SERVICE_URL = "https://dutkyobot.r-e.kr/service/"
+CONNECTOR_KINDS = ["모두", "연결됨", "만들기", "도구", "생활"]
+CONNECTORS = [
+    ("🎵", "AI 작곡기", "만들기", "한 줄 설명만 쓰면 AI가 곡을 만들어 줘요", "ai-composer.html", "", ""),
+    ("🎬", "AI 영상 제작기", "만들기", "AI가 준 JSON으로 영상을 미리보고 MP4로 저장해요", "ai-video-maker.html", "", ""),
+    ("📝", "마이프롬프트", "만들기", "직접 만든 AI 프롬프트를 모아둔 라이브러리예요", "my-prompts.html", "", ""),
+    ("🔍", "Device Inspector", "도구", "기기 사양 · 배터리 · 저장공간 · 네트워크를 AI가 확인해 줘요", "", "없음",
+     "기기 사양이나 상태를 물을 때 AI가 확인한 뒤 답해요."),
+    ("🌐", "웹 검색", "도구", "최신 정보를 인터넷에서 찾아 답해 줘요", "", "Tavily 서버 · 검색할 때 검색어를 보내요",
+     "최신 소식이나 모르는 내용을 물으면 AI가 검색해서 답해요."),
+    ("⛅", "날씨", "생활", "지역을 말하면 지금 날씨와 7일 예보를 확인해 줘요", "",
+     "Open-Meteo 서버 · 날씨를 확인할 때 말한 지역 이름을 보내요", "\"서울 내일 비 와?\"처럼 지역을 말해 물어보세요."),
+    ("🎧", "트랙리스트", "도구", "영상 타임테이블을 곡 단위로 나눠 재생해요", "tracklist.html", "", ""),
+    ("🌤️", "오늘의 조각들", "생활", "날씨 · 일출몰 · 미세먼지를 카드로 모아봐요", "todaycard.html", "", ""),
+]
+
+
+class ConnectorsPage(QWidget):
+    """커넥터 화면. 실제 연결과 MCP 는 아직 없고 목록과 설명만 보여 준다."""
+    def __init__(self, column_for):
+        super().__init__()
+        self.setObjectName("Page")
+        root = column_for(self)
+        root.setSpacing(0)
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 6, 0, 10)
+        title = QLabel("커넥터")
+        title.setObjectName("LibraryTitle")
+        header.addWidget(title)
+        header.addStretch(1)
+        self.search = QLineEdit()
+        self.search.setObjectName("ConnectorSearch")
+        self.search.setPlaceholderText("커넥터 검색")
+        self.search.setFixedSize(240, 38)
+        self.search.textChanged.connect(lambda _: self.draw())
+        header.addWidget(self.search)
+        root.addLayout(header)
+        self.section, self.kind, self.opened = "커넥터", "모두", None
+        self.sections = self.tags(root, ["커넥터", "MCP"], "ConnectorSection", self.set_section)
+        self.kinds = self.tags(root, CONNECTOR_KINDS, "ConnectorKind", self.set_kind)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        root.addWidget(self.scroll, 1)
+        self.draw()
+
+    def tags(self, root, names, object_name, run) -> QWidget:
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 2, 0, 10)
+        row.setSpacing(4)
+        group = QButtonGroup(holder)
+        for name in names:
+            button = QPushButton(name)
+            button.setObjectName(object_name)
+            button.setCheckable(True)
+            button.setChecked(not group.buttons())
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, value=name: run(value))
+            group.addButton(button)
+            row.addWidget(button)
+        row.addStretch(1)
+        root.addWidget(holder)
+        return holder
+
+    def set_section(self, name: str) -> None:
+        self.section, self.opened = name, None
+        self.draw()
+
+    def set_kind(self, name: str) -> None:
+        self.kind = name
+        self.draw()
+
+    def open(self, item) -> None:
+        if item[4]:
+            QDesktopServices.openUrl(QUrl(SERVICE_URL + item[4]))
+            return
+        self.opened = item
+        self.draw()
+
+    def back(self) -> None:
+        self.opened = None
+        self.draw()
+
+    @staticmethod
+    def text(value: str, name: str = "", wrap: bool = False) -> QLabel:
+        label = QLabel(value)
+        label.setObjectName(name)
+        label.setWordWrap(wrap)
+        label.setMinimumWidth(1)
+        return label
+
+    def icon(self, emoji: str, size: int) -> QLabel:
+        label = QLabel(emoji)
+        label.setObjectName("ConnectorIcon")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setFixedSize(size, size)
+        label.setStyleSheet(f"font-size:{size // 2}px;border-radius:{size // 4}px;")
+        return label
+
+    def card(self, item) -> QPushButton:
+        card = QPushButton()
+        card.setObjectName("ConnectorRow")
+        card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.setFixedHeight(70)
+        card.clicked.connect(lambda checked=False: self.open(item))
+        row = QHBoxLayout(card)
+        row.setContentsMargins(12, 12, 12, 12)
+        row.setSpacing(14)
+        row.addWidget(self.icon(item[0], 44))
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        words.addWidget(self.text(item[1], "ConnectorName"))
+        words.addWidget(self.text(item[3], "Muted"))
+        row.addLayout(words, 1)
+        row.addWidget(self.text("↗" if item[4] else "›", "Muted"))
+        return card
+
+    def draw(self) -> None:
+        connectors = self.section == "커넥터"
+        self.kinds.setVisible(connectors and not self.opened)
+        self.sections.setVisible(not self.opened)
+        self.search.setVisible(connectors and not self.opened)
+        body = QWidget()
+        body.setObjectName("Page")
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 24)
+        layout.setSpacing(6)
+        query = self.search.text().strip().lower()
+        if not connectors:
+            self.empty(layout, "MCP는 준비 중이에요", "MCP 서버를 추가하면 그 도구를 태스크 모드에서 쓸 수 있게 만들 예정이에요")
+        elif self.opened:
+            self.detail(layout, self.opened)
+        elif self.kind == "연결됨":
+            self.empty(layout, "연결된 커넥터가 없어요", "연결 기능은 준비 중이에요")
+        else:
+            shown = [item for item in CONNECTORS if not query or query in " ".join(item[1:4]).lower()]
+            for kind in CONNECTOR_KINDS[2:]:
+                items = [item for item in shown if item[2] == kind and self.kind in ("모두", kind)]
+                if not items:
+                    continue
+                layout.addWidget(self.text(kind, "ConnectorGroup"))
+                grid = QGridLayout()
+                grid.setHorizontalSpacing(14)
+                grid.setVerticalSpacing(2)
+                grid.setColumnStretch(0, 1)
+                grid.setColumnStretch(1, 1)
+                for index, item in enumerate(items):
+                    grid.addWidget(self.card(item), index // 2, index % 2)
+                layout.addLayout(grid)
+            if layout.isEmpty():
+                self.empty(layout, "찾는 커넥터가 없어요", "다른 이름으로 검색해 보세요")
+        layout.addStretch(1)
+        self.scroll.setWidget(body)  # 이전 화면은 스크롤 영역이 지운다
+
+    def empty(self, layout, title: str, hint: str) -> None:
+        layout.addSpacing(90)
+        for label in (self.text(title, "Muted", True), self.text(hint, "Muted", True)):
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(label)
+
+    def detail(self, layout, item) -> None:
+        emoji, name, kind, about, _, send, use = item
+        back = QPushButton("← 뒤로")
+        back.setObjectName("CodeAction")
+        back.clicked.connect(lambda checked=False: self.back())
+        layout.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
+        head = QHBoxLayout()
+        head.setSpacing(16)
+        head.addWidget(self.icon(emoji, 64))
+        words = QVBoxLayout()
+        words.addWidget(self.text(name, "LibraryTitle"))
+        words.addWidget(self.text(f"Local AI Studio 제공 · {about}", "Muted", True))
+        head.addLayout(words, 1)
+        connect = QPushButton("연결 · 준비 중")
+        connect.setObjectName("Chip")
+        connect.setEnabled(False)
+        head.addWidget(connect, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(head)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(10)
+        grid.setColumnMinimumWidth(0, 110)
+        grid.setColumnStretch(1, 1)
+        for row, (key, value) in enumerate((("카테고리", kind), ("상태", "연결 안 됨"), ("데이터 전송", send), ("사용", use))):
+            grid.addWidget(self.text(key, "Muted"), row, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(self.text(value, "", True), row, 1)
+        layout.addSpacing(12)
+        layout.addWidget(self.text("정보", "ConnectorGroup"))
+        layout.addLayout(grid)
+
+
 class TaskTimeline(QWidget):
     """제미나이식 진행 타임라인: 생각은 세로선, 도구는 아이콘 줄, 끝나면 접힌다."""
 
@@ -1353,21 +1559,7 @@ class MainWindow(QMainWindow):
 
         side.addWidget(nav_button("library", "라이브러리"))
         side.addWidget(nav_button("models", "모델 관리"))
-        connector_row = QFrame()
-        connector_row.setObjectName("NavSoon")
-        connector_layout = QHBoxLayout(connector_row)
-        connector_layout.setContentsMargins(0, 0, 0, 0)
-        connector_layout.setSpacing(6)
-        connector_button = nav_button("connector", "커넥터")
-        connector_button.setEnabled(False)
-        connector_button.setCheckable(False)
-        connector_button.setCursor(Qt.CursorShape.ArrowCursor)
-        connector_layout.addWidget(connector_button, 1)
-        connector_tag = QLabel("준비중")
-        connector_tag.setObjectName("NavSoonTag")
-        connector_layout.addWidget(connector_tag, 0, Qt.AlignmentFlag.AlignVCenter)
-        connector_row.setStyleSheet("QFrame#NavSoon{background:transparent;border:0;}")
-        side.addWidget(connector_row)
+        side.addWidget(nav_button("connector", "커넥터"))
         side.addWidget(nav_button("image", "이미지 생성"))
         divider = QFrame()
         divider.setObjectName("Divider")
@@ -1393,6 +1585,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.library_page_widget)
         self.stack.addWidget(self.image_page)
         self.stack.addWidget(self.model_page)
+        self.connector_page = ConnectorsPage(self.centered_column)
+        self.stack.addWidget(self.connector_page)
         shell.addWidget(column, 1)
 
     def chat_page(self) -> QWidget:
@@ -2772,7 +2966,7 @@ class MainWindow(QMainWindow):
             self.model_add_overlay.setGeometry(self.centralWidget().rect())
 
     def navigate(self, key: str) -> None:
-        pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "settings": self.settings_page}
+        pages = {"chat": self.chat_page_widget, "library": self.library_page_widget, "image": self.image_page, "models": self.model_page, "connector": self.connector_page, "settings": self.settings_page}
         if hasattr(self, "model_add_overlay"):
             self.close_model_add_dialog()
         if key == "settings":
