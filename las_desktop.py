@@ -339,10 +339,12 @@ QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-he
 QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
 QPushButton#Copy:hover{background:@tn;}
 QLabel#Message{font-family:'Pretendard';font-size:15px;}
-QPushButton#ConnectorSection,QPushButton#ConnectorKind{border:0;background:transparent;color:@muted;border-radius:16px;padding:6px 14px;font-size:14px;min-height:20px;}
-QPushButton#ConnectorSection{font-size:17px;padding:9px 20px;border-radius:20px;min-height:22px;}
+QPushButton#ConnectorKind{border:0;background:transparent;color:@muted;border-radius:16px;padding:6px 14px;font-size:14px;min-height:20px;}
 QPushButton#ConnectorSection:hover,QPushButton#ConnectorKind:hover{color:@text;}
-QPushButton#ConnectorSection:checked,QPushButton#ConnectorKind:checked{background:@surface2;color:@text;font-weight:600;}
+QPushButton#ConnectorKind:checked{background:@surface2;color:@text;font-weight:600;}
+QPushButton#ConnectorSection{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 2px 9px 2px;margin-right:18px;font-size:16px;color:@muted;}
+QPushButton#ConnectorSection:checked{color:@text;font-weight:600;border-bottom:2px solid @accent;}
+QWidget#ConnectorTabs{border-bottom:1px solid @border;}
 QLineEdit#ConnectorSearch{background:@surface;border:1px solid @border;border-radius:12px;padding:0 14px;font-size:14px;}
 QLineEdit#ConnectorSearch:focus{border-color:@accent;}
 QPushButton#ConnectorRow{background:transparent;border:0;border-radius:16px;text-align:left;}
@@ -943,6 +945,11 @@ class ConnectorsPage(QWidget):
         root.addLayout(header)
         self.section, self.kind, self.opened = "커넥터", "모두", None
         self.sections = self.tags(root, ["커넥터", "MCP"], "ConnectorSection", self.set_section)
+        self.sections.setObjectName("ConnectorTabs")
+        self.sections.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.sections.layout().setContentsMargins(2, 0, 0, 0)
+        self.sections.layout().setSpacing(0)
+        root.addSpacing(12)
         self.kinds = self.tags(root, CONNECTOR_KINDS, "ConnectorKind", self.set_kind)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
