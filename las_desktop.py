@@ -339,18 +339,22 @@ QFrame#ModelCard QLabel#Tag{background:@tn;color:@muted;border-radius:9px;min-he
 QPushButton#Copy{background:transparent;border:0;border-radius:8px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;padding:0;}
 QPushButton#Copy:hover{background:@tn;}
 QLabel#Message{font-family:'Pretendard';font-size:15px;}
-QPushButton#ConnectorKind{border:0;background:transparent;color:@muted;border-radius:16px;padding:6px 14px;font-size:14px;min-height:20px;}
-QPushButton#ConnectorSection:hover,QPushButton#ConnectorKind:hover{color:@text;}
+QPushButton#ConnectorKind{border:0;background:transparent;color:@muted;border-radius:17px;padding:7px 14px;font-size:14px;min-height:20px;}
+QPushButton#ConnectorKind:hover{color:@text;}
 QPushButton#ConnectorKind:checked{background:@surface2;color:@text;font-weight:600;}
-QPushButton#ConnectorSection{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 2px 9px 2px;margin-right:18px;font-size:16px;color:@muted;}
-QPushButton#ConnectorSection:checked{color:@text;font-weight:600;border-bottom:2px solid @accent;}
-QWidget#ConnectorTabs{border-bottom:1px solid @border;}
-QLineEdit#ConnectorSearch{background:@surface;border:1px solid @border;border-radius:12px;padding:0 14px;font-size:14px;}
+QPushButton#ConnectorSection{border:0;background:transparent;color:@muted;border-radius:7px;padding:4px 14px;min-height:18px;}
+QPushButton#ConnectorSection:checked{background:@surface2;color:@text;font-weight:600;}
+QLineEdit#ConnectorSearch{background:@surface;border:1px solid @border;border-radius:8px;padding:0 12px;font-size:13px;}
 QLineEdit#ConnectorSearch:focus{border-color:@accent;}
 QPushButton#ConnectorRow{background:transparent;border:0;border-radius:16px;text-align:left;}
-QPushButton#ConnectorRow:hover{background:@surface2;}
+QPushButton#ConnectorRow:hover:enabled{background:@surface2;}
 QPushButton#ConnectorRow QLabel{background:transparent;}
-QLabel#ConnectorName{font-size:15px;font-weight:600;}
+QPushButton#ConnectorRow QLabel#ConnectorIcon{background:@surface;}
+QLabel#ConnectorName{font-size:15px;font-weight:600;color:@text;}
+QLabel#ConnectorOff{font-size:15px;font-weight:600;color:@muted;}
+QLabel#ConnectorAbout{font-size:13px;color:@muted;}
+QLabel#ConnectorPlus{font-size:18px;color:@muted;}
+QPushButton#ConnectorRow QLabel#ConnectorSoon{background:@surface2;border-radius:10px;font-size:11px;color:@muted;}
 QLabel#ConnectorGroup{font-size:12px;font-weight:600;color:@muted;margin:12px 2px 4px 2px;}
 QLabel#ConnectorIcon{background:@surface;border:1px solid @border;}
 QFrame#CodeBlock{background:@surface;border:1px solid @border;border-radius:14px;}
@@ -906,7 +910,6 @@ class SpinStar(QWidget):
 
 
 # 웹 버전(local-ai-studio/app.js)의 커넥터 목록. (아이콘, 이름, 분류, 설명, 열 페이지, 데이터 전송, 사용 설명)
-SERVICE_URL = "https://dutkyobot.r-e.kr/service/"
 CONNECTOR_KINDS = ["모두", "연결됨", "만들기", "도구", "생활"]
 CONNECTORS = [
     ("🎵", "AI 작곡기", "만들기", "한 줄 설명만 쓰면 AI가 곡을 만들어 줘요", "ai-composer.html", "", ""),
@@ -923,6 +926,19 @@ CONNECTORS = [
 ]
 
 
+class ElideLabel(QLabel):
+    """좁으면 끝을 … 로 줄인다. 웹 목록과 같은 모양."""
+    def __init__(self, value: str, name: str):
+        super().__init__(value)
+        self.full = value
+        self.setObjectName(name)
+        self.setMinimumWidth(1)
+
+    def resizeEvent(self, event) -> None:
+        self.setText(self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, self.width()))
+        super().resizeEvent(event)
+
+
 class ConnectorsPage(QWidget):
     """커넥터 화면. 실제 연결과 MCP 는 아직 없고 목록과 설명만 보여 준다."""
     def __init__(self, column_for):
@@ -935,21 +951,37 @@ class ConnectorsPage(QWidget):
         title = QLabel("커넥터")
         title.setObjectName("LibraryTitle")
         header.addWidget(title)
+        header.addSpacing(14)
+        self.section, self.kind, self.opened = "커넥터", "모두", None
+        self.sections = QFrame()  # 라이브러리의 보기 전환과 같은 모양
+        self.sections.setObjectName("Toggle")
+        self.sections.setFixedHeight(34)
+        switch = QHBoxLayout(self.sections)
+        switch.setContentsMargins(3, 3, 3, 3)
+        switch.setSpacing(2)
+        group = QButtonGroup(self.sections)
+        for name in ("커넥터", "MCP"):
+            button = QPushButton(name)
+            button.setObjectName("ConnectorSection")
+            button.setCheckable(True)
+            button.setChecked(name == self.section)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, value=name: self.set_section(value))
+            group.addButton(button)
+            switch.addWidget(button)
+        header.addWidget(self.sections)
         header.addStretch(1)
+        self.count = QLabel("연결된 커넥터 없음")
+        self.count.setObjectName("Muted")
+        header.addWidget(self.count)
+        header.addSpacing(10)
         self.search = QLineEdit()
         self.search.setObjectName("ConnectorSearch")
         self.search.setPlaceholderText("커넥터 검색")
-        self.search.setFixedSize(240, 38)
+        self.search.setFixedSize(220, 34)
         self.search.textChanged.connect(lambda _: self.draw())
         header.addWidget(self.search)
         root.addLayout(header)
-        self.section, self.kind, self.opened = "커넥터", "모두", None
-        self.sections = self.tags(root, ["커넥터", "MCP"], "ConnectorSection", self.set_section)
-        self.sections.setObjectName("ConnectorTabs")
-        self.sections.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.sections.layout().setContentsMargins(2, 0, 0, 0)
-        self.sections.layout().setSpacing(0)
-        root.addSpacing(12)
         self.kinds = self.tags(root, CONNECTOR_KINDS, "ConnectorKind", self.set_kind)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -986,9 +1018,6 @@ class ConnectorsPage(QWidget):
         self.draw()
 
     def open(self, item) -> None:
-        if item[4]:
-            QDesktopServices.openUrl(QUrl(SERVICE_URL + item[4]))
-            return
         self.opened = item
         self.draw()
 
@@ -1013,21 +1042,30 @@ class ConnectorsPage(QWidget):
         return label
 
     def card(self, item) -> QPushButton:
+        ready = not item[4]  # 웹처럼 페이지만 있는 항목은 "준비 중"
         card = QPushButton()
         card.setObjectName("ConnectorRow")
-        card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.setEnabled(ready)
         card.setFixedHeight(70)
-        card.clicked.connect(lambda checked=False: self.open(item))
+        if ready:
+            card.setCursor(Qt.CursorShape.PointingHandCursor)
+            card.clicked.connect(lambda checked=False: self.open(item))
         row = QHBoxLayout(card)
         row.setContentsMargins(12, 12, 12, 12)
         row.setSpacing(14)
-        row.addWidget(self.icon(item[0], 44))
+        row.addWidget(self.icon(item[0], 46))
         words = QVBoxLayout()
         words.setSpacing(2)
-        words.addWidget(self.text(item[1], "ConnectorName"))
-        words.addWidget(self.text(item[3], "Muted"))
+        words.addStretch(1)
+        words.addWidget(ElideLabel(item[1], "ConnectorName" if ready else "ConnectorOff"))
+        words.addWidget(ElideLabel(item[3], "ConnectorAbout"))
+        words.addStretch(1)
         row.addLayout(words, 1)
-        row.addWidget(self.text("↗" if item[4] else "›", "Muted"))
+        mark = self.text("＋" if ready else "준비 중", "ConnectorPlus" if ready else "ConnectorSoon")
+        mark.setMinimumWidth(0)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mark.setFixedSize(32 if ready else 52, 32 if ready else 20)
+        row.addWidget(mark)
         return card
 
     def draw(self) -> None:
@@ -1035,6 +1073,7 @@ class ConnectorsPage(QWidget):
         self.kinds.setVisible(connectors and not self.opened)
         self.sections.setVisible(not self.opened)
         self.search.setVisible(connectors and not self.opened)
+        self.count.setVisible(connectors and not self.opened)
         body = QWidget()
         body.setObjectName("Page")
         layout = QVBoxLayout(body)
