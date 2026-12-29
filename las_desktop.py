@@ -4252,6 +4252,7 @@ class MainWindow(QMainWindow):
         row.addWidget(allow)
         box.addLayout(row)
         deny.setFocus()
+        QApplication.alert(self)  # 창이 뒤에 있으면 작업 표시줄이 깜빡인다
         request.decide(dialog.exec() == QDialog.DialogCode.Accepted)
 
     def agent_tool_event(self, event: dict) -> None:
