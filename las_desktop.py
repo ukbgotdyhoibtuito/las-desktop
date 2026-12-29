@@ -2972,6 +2972,28 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             self.update_text.setText(f"새 빌드 {release['build']}이 있어요.")
             return
+        self.download_update(release)
+
+    def check_update_on_start(self) -> None:
+        """실행을 막지 않고 확인한다. 확인에 실패하면 조용히 넘어간다."""
+        self.startup_check = UpdateCheckWorker()
+        self.startup_check.completed.connect(self.startup_update_checked)
+        self.startup_check.start()
+
+    def startup_update_checked(self, ok: bool, message: str, release) -> None:
+        if not ok or release["build"] <= current_build() or not self.update_button.isEnabled():
+            return
+        box = QMessageBox(QMessageBox.Icon.Question, "업데이트",
+                          f"새 빌드 {release['build']} ({release['size'] / 1024 ** 2:.0f}MB)가 있어요.", parent=self)
+        now = box.addButton("지금 업데이트", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("나중에", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is now:
+            self.navigate("settings")  # 진행률이 보이는 정보 탭을 연다
+            self.settings_nav[-1].click()
+            self.download_update(release)
+
+    def download_update(self, release: dict) -> None:
         self.update_button.setEnabled(False)
         self.update_bar.setValue(0)
         self.update_bar.show()
@@ -4503,6 +4525,8 @@ def main() -> int:
     engine = LocalEngine()
     window = MainWindow(database, engine)
     window.show()
+    if can_update():
+        QTimer.singleShot(2000, window.check_update_on_start)
     return app.exec()
 
 
