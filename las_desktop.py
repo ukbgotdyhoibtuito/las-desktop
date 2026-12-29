@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import contextlib
 import json
 import math
 import os
@@ -832,6 +833,33 @@ def attachment_text(path: Path) -> str:
     raw = path.read_bytes().decode("utf-8", errors="replace")
     clipped = raw[:ATTACH_TEXT_LIMIT] + ("\n…(길어서 여기까지만 전달됨)" if len(raw) > ATTACH_TEXT_LIMIT else "")
     return f"[첨부 파일: {path.name.split('-', 1)[-1]}]\n```\n{clipped}\n```"
+
+
+def import_chats(db: sqlite3.Connection, path: Path) -> int:
+    """백업의 대화를 지금 대화에 더한다. 이미 있는 대화(제목·만든 시각이 같음)는 건너뛴다."""
+    added = 0
+    with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as source:
+        source.row_factory = sqlite3.Row
+
+        def insert(table: str, row: sqlite3.Row, **changes) -> int:
+            known = {column[1] for column in db.execute(f"PRAGMA table_info({table})")}
+            values = {key: row[key] for key in row.keys() if key in known and key != "id"} | changes
+            marks = ",".join("?" * len(values))
+            return db.execute(f"INSERT INTO {table}({','.join(values)}) VALUES({marks})",
+                              list(values.values())).lastrowid
+
+        with db:  # 중간에 실패하면 아무것도 넣지 않는다
+            for chat in source.execute("SELECT * FROM chats ORDER BY id"):
+                if db.execute("SELECT 1 FROM chats WHERE title=? AND created=?",
+                              (chat["title"], chat["created"])).fetchone():
+                    continue
+                chat_id = insert("chats", chat)
+                for message in source.execute("SELECT * FROM messages WHERE chat_id=? ORDER BY id", (chat["id"],)):
+                    message_id = insert("messages", message, chat_id=chat_id)
+                    for item in source.execute("SELECT * FROM message_attachments WHERE message_id=?", (message["id"],)):
+                        insert("message_attachments", item, message_id=message_id)
+                added += 1
+    return added
 
 
 def connect_db() -> sqlite3.Connection:
@@ -2896,6 +2924,15 @@ class MainWindow(QMainWindow):
         data_box.addWidget(import_project, 0, Qt.AlignmentFlag.AlignLeft)
         data_layout.addWidget(data_card)
 
+        backup_card, backup_box = self.card("대화 백업")
+        for title, text, action in (("전체 대화를 파일 하나로 저장", "백업", self.backup_chats),
+                                    ("백업 파일의 대화를 추가 (첨부·이미지 파일은 제외)", "복원", self.restore_chats)):
+            button = QPushButton(text)
+            button.setObjectName("Ghost")
+            button.clicked.connect(lambda checked=False, run=action: run())
+            backup_box.addLayout(self.setting_row(title, button))
+        data_layout.addWidget(backup_card)
+
         danger_card, danger_box = self.card("초기화")
         reset = QPushButton("앱 데이터 전체 삭제")
         reset.setObjectName("Danger")
@@ -4412,6 +4449,36 @@ class MainWindow(QMainWindow):
             self.send_message()
             return True
         return super().eventFilter(obj, event)
+
+    def backup_chats(self) -> None:
+        self.leave_secret()
+        name = f"local-ai-studio-chats-{time.strftime('%Y%m%d')}.db"
+        path, _ = QFileDialog.getSaveFileName(self, "대화 백업", name, "대화 백업 (*.db)")
+        if not path:
+            return
+        try:
+            if Path(path).resolve() == (DATA / "studio.sqlite3").resolve():
+                raise OSError("앱이 사용 중인 파일에는 저장할 수 없습니다.")
+            temporary = Path(path + ".tmp")
+            temporary.unlink(missing_ok=True)
+            with contextlib.closing(sqlite3.connect(temporary)) as target:
+                self.db.backup(target)
+            temporary.replace(path)
+        except (OSError, sqlite3.Error) as error:
+            QMessageBox.warning(self, "대화 백업", str(error))
+
+    def restore_chats(self) -> None:
+        self.leave_secret()
+        path, _ = QFileDialog.getOpenFileName(self, "대화 복원", "", "대화 백업 (*.db)")
+        if not path:
+            return
+        try:
+            added = import_chats(self.db, Path(path))
+        except (OSError, sqlite3.Error) as error:
+            QMessageBox.warning(self, "대화 복원", f"백업 파일을 읽지 못했습니다: {error}")
+            return
+        self.refresh_chats()
+        QMessageBox.information(self, "대화 복원", f"대화 {added}개를 추가했습니다.")
 
     def reset_data(self) -> None:
         self.leave_secret()
