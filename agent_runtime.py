@@ -1,20 +1,23 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
 import sqlite3
+import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 from pathlib import Path, PureWindowsPath
 
 from PySide6.QtCore import QThread, Signal
 
-from engine_runtime import API_BASE, DATA, LOCAL_OPENER, build_api_messages, runtime_environment, trim_messages
+from engine_runtime import API_BASE, DATA, build_api_messages, runtime_environment, trim_messages
 
 WORKSPACE = DATA / "workspace"
 MAX_READ_BYTES = 512 * 1024
@@ -534,13 +537,41 @@ class AgentWorker(QThread):
 
     def _request_completion(self, messages: list[dict]) -> str:
         payload = {"model": "local-ai-studio", "messages": messages, "temperature": 0.15, "stream": False}
-        request = urllib.request.Request(
-            API_BASE + "/v1/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
-        with LOCAL_OPENER.open(request, timeout=240) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        base = urllib.parse.urlsplit(API_BASE)
+        connection = http.client.HTTPConnection(base.hostname, base.port, timeout=240)
+        outcome: dict = {}
+        finished = threading.Event()
+
+        def fetch() -> None:
+            try:
+                connection.request("POST", "/v1/chat/completions", json.dumps(payload).encode("utf-8"),
+                                   {"Content-Type": "application/json"})
+                response = connection.getresponse()
+                outcome["status"], outcome["body"] = response.status, response.read()
+            except Exception as exc:
+                outcome["error"] = exc
+            finally:
+                finished.set()
+
+        # 응답을 기다리는 동안에도 중지를 바로 받도록 요청은 따로 돌린다
+        threading.Thread(target=fetch, daemon=True).start()
+        while not finished.wait(0.1):
+            if self.cancel_event.is_set():
+                sock = connection.sock
+                if sock:
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)  # 연결이 끊기면 엔진도 생성을 멈춘다
+                    except OSError:
+                        pass
+                connection.close()
+                return ""
+        connection.close()
+        if "error" in outcome:
+            raise outcome["error"]
+        body = outcome["body"].decode("utf-8", "replace")
+        if outcome["status"] >= 400:
+            raise RuntimeError(f"로컬 모델 엔진 오류 ({outcome['status']}): {body[:1000]}")
+        result = json.loads(body)
         choices = result.get("choices") or []
         if not choices:
             raise RuntimeError("모델이 응답을 반환하지 않았습니다.")
@@ -561,6 +592,9 @@ class AgentWorker(QThread):
                     return
                 self.activity.emit("thinking")
                 content = self._request_completion(messages)
+                if self.cancel_event.is_set():
+                    self.completed.emit("태스크를 중지했습니다.")
+                    return
                 call, text = parse_reply(content.replace("<think>", "").replace("</think>", ""))
                 if not call:
                     self.completed.emit(text or "모델이 텍스트 응답을 반환하지 않았습니다.")
@@ -634,8 +668,5 @@ class AgentWorker(QThread):
                 else:
                     self.activity.emit(f"도구 실행 완료: {name}")
             self.completed.emit("최대 작업 단계에 도달했습니다. 남은 작업이 있으면 이어서 요청해 주세요.")
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")[:1000]
-            self.failed.emit(f"로컬 모델 엔진 오류 ({exc.code}): {detail}")
         except Exception as exc:
             self.failed.emit(str(exc))
