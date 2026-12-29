@@ -337,17 +337,18 @@ def tool_target(name: str, args: dict) -> str:
     return str(args.get("path") or ".")
 
 
-def _image_generate(arguments: dict) -> dict:
+def _image_generate(arguments: dict, on_progress=None, cancel=None) -> dict:
     from imagegen_runtime import generate_image, list_image_models
     models = sorted(list_image_models(), key=lambda p: p.stat().st_mtime, reverse=True)
     if not models:
         return {"error": "받아 둔 이미지 모델이 없습니다. 사용자가 '이미지 생성' 화면에서 모델을 먼저 받아야 합니다."}
     path = generate_image(arguments["prompt"], models[0], arguments.get("negative_prompt", ""),
-                          arguments.get("width", 512), arguments.get("height", 512))  # 스텝은 이미지 모델에 맞는 값을 쓴다
+                          arguments.get("width", 512), arguments.get("height", 512),  # 스텝은 이미지 모델에 맞는 값을 쓴다
+                          on_progress=on_progress, cancel=cancel)
     return {"saved": f"outputs/{path.name}", "model": models[0].name, "note": "라이브러리에서 볼 수 있습니다."}
 
 
-def execute_tool(name: str, arguments: dict) -> dict:
+def execute_tool(name: str, arguments: dict, on_progress=None, cancel=None) -> dict:
     dispatch = {
         "workspace_list": lambda: _list_files(arguments.get("path", ".")),
         "workspace_read_file": lambda: _read_file(arguments["path"]),
@@ -357,7 +358,7 @@ def execute_tool(name: str, arguments: dict) -> dict:
         "workspace_delete_file": lambda: _delete_file(arguments["path"]),
         "workspace_create_directory": lambda: _create_directory(arguments["path"]),
         "workspace_move_file": lambda: _move_file(arguments["source"], arguments["destination"]),
-        "image_generate": lambda: _image_generate(arguments),
+        "image_generate": lambda: _image_generate(arguments, on_progress, cancel),
         "terminal_run": lambda: _run_terminal(arguments["command"], arguments.get("cwd", ".")),
         "memory_list": lambda: _list_memory(arguments.get("category", "")),
         "memory_save": lambda: _save_memory(arguments["category"], arguments["content"]),
@@ -641,7 +642,12 @@ class AgentWorker(QThread):
                             else:
                                 event["state"] = "running"
                                 self.tool_event.emit(dict(event))
-                                result = execute_tool(name, arguments)
+                                def progress(done: int, total: int) -> None:
+                                    event["note"] = f"생성 중 {done}/{total}단계"
+                                    self.tool_event.emit(dict(event))
+
+                                result = execute_tool(name, arguments, progress, self.cancel_event)
+                                event["note"] = ""
                     else:
                         self.tool_event.emit(dict(event))
                         result = execute_tool(name, arguments)

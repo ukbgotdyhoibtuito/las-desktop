@@ -132,6 +132,13 @@ def generate_image(prompt: str, model_path: str | Path, negative: str = "", widt
             continue
         killer = threading.Timer(GENERATION_TIMEOUT, process.kill)
         killer.start()
+        if cancel is not None:  # 출력이 없는 구간에도 취소가 바로 먹도록 따로 지켜본다
+            def watch(running=process):
+                while running.poll() is None:
+                    if cancel.wait(0.2):
+                        running.kill()
+                        return
+            threading.Thread(target=watch, daemon=True).start()
         try:
             assert process.stdout is not None
             for line in process.stdout:
@@ -141,14 +148,13 @@ def generate_image(prompt: str, model_path: str | Path, negative: str = "", widt
                 tail.append(line)
                 del tail[:-40]
                 match = re.search(r"(\d+)/(\d+)\s*-", line)
-                if match and on_progress:
+                if match and on_progress and int(match.group(2)) == steps:  # 모델 불러오기 막대는 뺀다
                     on_progress(int(match.group(1)), int(match.group(2)))
-                if cancel is not None and cancel.is_set():
-                    process.kill()
-                    raise RuntimeError("이미지 생성을 취소했습니다.")
             process.wait()
         finally:
             killer.cancel()
+        if cancel is not None and cancel.is_set():
+            raise RuntimeError("이미지 생성을 취소했습니다.")
         try:
             log_path.write_text("\n".join(tail), encoding="utf-8")
         except OSError:
