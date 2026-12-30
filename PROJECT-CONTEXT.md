@@ -21,7 +21,7 @@
 
 - **무엇:** 웹 **Local AI Studio** 의 데스크톱 버전. Windows x64 포터블 앱(정식 PySide6 + llama.cpp, HTML 웹 UI 미리보기 병행), 로컬 모델로 대화·비전·에이전트 작업을 합니다.
 - **위치:** 웹을 그대로 포팅한 것이 아니라 **웹보다 훨씬 좋은 쪽을 목표로 하는 별도 앱**입니다. 웹에서는 못 하는 것(내 컴퓨터 작업공간의 파일 도구, 터미널 실행, 네이티브 추론 엔진, GPU 가속)을 하는 것이 존재 이유입니다.
-- **원하는 모습:** 디스코드 앱처럼 "프로그램다운" UI/UX, 기본 다크 모드, 웹보다 좋은 성능, 넓은 에이전트 권한(단, 권한은 사용자가 직접 허용해야 함).
+- **원하는 모습:** 웹 Local AI Studio와 디자인 언어가 통일된 완성도 높은 데스크톱 UI. 데스크톱에 맞는 정보 배치와 기능 확장은 허용하지만 색상·글꼴·곡률·카드·버튼·간격 등 시각 디자인을 별도로 만들지 않습니다. 기본 다크 모드, 넓은 에이전트 권한(단, 권한은 사용자가 직접 허용해야 함).
 - **구성:** 정식 Qt 앱은 `las_desktop.py`(UI, 약 4,500줄) · `agent_runtime.py`(에이전트 도구·승인) · `engine_runtime.py`(llama.cpp 엔진·모델 다운로드) · `vision_runtime.py`(화면 캡처·이미지 첨부) · `imagegen_runtime.py`(이미지 생성) · `qt_updater.py`(앱 내 업데이트) · `app_icon.py`(브랜드 아이콘) · `desktop_shortcut.py`(바탕화면 바로가기 자동 생성·동기화, Qt·웹 UI 공통). 웹 UI 미리보기는 `web_desktop.py`(pywebview 진입점) · `web_backend.py`(Python 브리지) · `web_agent.py` · `web_imagegen.py` · `web_updater.py` · `web_engine.py`(Qt 비의존 추론 코어) · `webui/`(HTML/CSS/JS). 공통으로 `scripts/`(런타임 준비) · `.github/workflows/qt-windows-package.yml`(Release `qt-build-N`)과 `web-windows-package.yml`(Release `web-build-N`).
 - **데이터 정책:** 모든 데이터는 실행 파일 옆 `data/` 에만 저장(시스템 AppData·Documents·브라우저 저장소로 몰래 옮기지 않음). 쓰기 권한이 없으면 시작을 중단합니다.
 
@@ -99,7 +99,7 @@
 
 | 결정 | 이유 |
 |---|---|
-| 웹의 **실제 색값·✳ 로고**를 가져온다. 근사치 금지 | 구리빛 새 팔레트를 만들어 봤지만 웹과 달라 폐기됨 |
+| 웹의 **실제 디자인 시스템과 ✳ 로고**를 Qt에도 그대로 적용한다. 근사치·Qt 전용 시각 규칙 금지 | 구리빛 새 팔레트와 웹/Qt 별도 디자인을 폐기함. 기준은 웹 `style.css`의 최종 규칙과 `service/local-ai-studio/README.md` 부록 B이며, 세부 번역 규칙은 `UI-GUIDE.md` 참조 |
 | 에이전트 권한: **파일 조회는 승인 없이**, 수정·이동·삭제·터미널처럼 시스템에 영향을 주는 행동은 **매번 확실히 승인** | 권한은 넓히되 통제는 사용자가 쥔다. 거절한 요청은 다시 묻지 않고 에이전트가 다른 방법을 찾는다 |
 | 에이전트 파일 작업은 `data/workspace/` 안으로 제한 | 안전 |
 | 모든 데이터는 앱 폴더의 `data/` 안 | 지우면 앱 폴더 하나로 끝나는 포터블 방식 |
