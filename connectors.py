@@ -1,7 +1,12 @@
 """커넥터 도구. 연결한 커넥터의 도구만 모델에게 알려 준다. 날씨는 웹(app.js getWeather)과 같은 동작."""
 from __future__ import annotations
 
+import ctypes
 import json
+import os
+import platform
+import shutil
+import sys
 import urllib.parse
 import urllib.request
 
@@ -50,3 +55,32 @@ CONNECTOR_TOOLS = {
     "날씨": (("get_weather", "도시의 현재 날씨와 7일 예보를 확인합니다. 사용자가 지역을 말하지 않았으면 먼저 물어보세요.",
              {"city": {"type": "string"}}, ["city"]), "날씨", weather),
 }
+
+
+def device_info(arguments: dict) -> dict:
+    """이 PC 의 사양과 상태. 밖으로 보내는 것은 없다."""
+    info: dict = {"운영체제": f"{platform.system()} {platform.release()} ({platform.version()})",
+                  "CPU": platform.processor() or platform.machine(), "논리 코어": os.cpu_count()}
+    disk = shutil.disk_usage(os.path.abspath(os.sep))
+    info["저장공간"] = f"{disk.free / 1024 ** 3:.0f}GB 남음 / 전체 {disk.total / 1024 ** 3:.0f}GB"
+    if sys.platform == "win32":
+        class Memory(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                (name, ctypes.c_ulonglong) for name in
+                ("total", "free", "page_total", "page_free", "virtual_total", "virtual_free", "extended")]
+
+        class Power(ctypes.Structure):
+            _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                        ("saver", ctypes.c_ubyte), ("life", ctypes.c_ulong), ("full", ctypes.c_ulong)]
+
+        memory, power = Memory(length=ctypes.sizeof(Memory)), Power()
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+            info["메모리"] = f"{memory.free / 1024 ** 3:.1f}GB 여유 / 전체 {memory.total / 1024 ** 3:.1f}GB"
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)):
+            charging = "전원 연결됨" if power.ac == 1 else "배터리 사용 중"
+            info["배터리"] = "없음" if power.flag & 128 or power.percent > 100 else f"{power.percent}% · {charging}"
+    return info
+
+
+CONNECTOR_TOOLS["Device Inspector+"] = (
+    ("device_info", "이 PC의 사양·메모리·저장공간·배터리 상태를 확인합니다.", {}, []), "기기 확인", device_info)
