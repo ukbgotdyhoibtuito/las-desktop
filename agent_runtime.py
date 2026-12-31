@@ -17,6 +17,7 @@ from pathlib import Path, PureWindowsPath
 
 from PySide6.QtCore import QThread, Signal
 
+from connectors import CONNECTOR_TOOLS
 from engine_runtime import API_BASE, DATA, build_api_messages, runtime_environment, trim_messages
 
 WORKSPACE = DATA / "workspace"
@@ -320,10 +321,13 @@ TOOL_LABELS = {
     "workspace_delete_file": "파일 삭제", "workspace_create_directory": "폴더 만들기",
     "workspace_move_file": "파일 이동", "terminal_run": "터미널 명령 실행", "image_generate": "이미지 생성",
     "memory_list": "메모리 조회", "memory_save": "메모리 저장", "memory_delete": "메모리 삭제",
+    **{spec[0]: label for spec, label, _ in CONNECTOR_TOOLS.values()},
 }
 
 
 def tool_target(name: str, args: dict) -> str:
+    if any(name == spec[0] for spec, _, _ in CONNECTOR_TOOLS.values()):
+        return " ".join(str(value) for value in args.values())
     if name == "workspace_move_file":
         return f"{args.get('source', '')} → {args.get('destination', '')}"
     if name == "terminal_run":
@@ -348,7 +352,7 @@ def _image_generate(arguments: dict, on_progress=None, cancel=None) -> dict:
     return {"saved": f"outputs/{path.name}", "model": models[0].name, "note": "라이브러리에서 볼 수 있습니다."}
 
 
-def execute_tool(name: str, arguments: dict, on_progress=None, cancel=None) -> dict:
+def execute_tool(name: str, arguments: dict, on_progress=None, cancel=None, connectors: tuple[str, ...] = ()) -> dict:
     dispatch = {
         "workspace_list": lambda: _list_files(arguments.get("path", ".")),
         "workspace_read_file": lambda: _read_file(arguments["path"]),
@@ -364,6 +368,10 @@ def execute_tool(name: str, arguments: dict, on_progress=None, cancel=None) -> d
         "memory_save": lambda: _save_memory(arguments["category"], arguments["content"]),
         "memory_delete": lambda: _delete_memory(arguments["memory_id"]),
     }
+    for key in connectors:
+        if key in CONNECTOR_TOOLS:
+            spec, _, run = CONNECTOR_TOOLS[key]
+            dispatch[spec[0]] = lambda run=run: run(arguments)
     if name not in dispatch:
         raise ValueError("허용되지 않은 도구입니다.")
     return dispatch[name]()
@@ -478,9 +486,10 @@ def approval_summary(name: str, args: dict) -> str:
 ANSWER_MARK = '{"type": "answer"}'
 
 
-def system_prompt() -> str:
+def system_prompt(connectors: tuple[str, ...] = ()) -> str:
     """JSON 사용법과 도구 목록. 모델 종류와 상관없이 똑같이 쓴다."""
-    lines = [f"- {name}({', '.join(properties)}): {description}" for name, description, properties, _ in TOOL_SPECS]
+    lines = [f"- {name}({', '.join(properties)}): {description}" for name, description, properties, _ in
+             TOOL_SPECS + [CONNECTOR_TOOLS[key][0] for key in connectors if key in CONNECTOR_TOOLS]]
     return ('도구를 쓰려면 이 JSON 하나만 출력하세요.\n'
             '{"type": "tool", "tool": "도구 이름", "arguments": {}}\n'
             f'답변할 때는 첫 줄에 {ANSWER_MARK} 를 쓰고 그 아래에 답변을 쓰세요.\n\n'
@@ -528,9 +537,10 @@ class AgentWorker(QThread):
     completed = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, messages: list[dict]):
+    def __init__(self, messages: list[dict], connectors: tuple[str, ...] = ()):
         super().__init__()
         self.messages = messages
+        self.connectors = tuple(connectors)
         self.cancel_event = threading.Event()
 
     def stop(self) -> None:
@@ -580,7 +590,7 @@ class AgentWorker(QThread):
 
     def run(self) -> None:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
-        prompt = system_prompt()
+        prompt = system_prompt(self.connectors)
         messages = [{"role": "system", "content": prompt}]
         # 시스템 프롬프트와 이번 턴에 쌓일 도구 결과만큼만 비워 둔다
         messages.extend(trim_messages(task_history(self.messages), reserve=int(len(prompt) / 1.5) + 600))
@@ -650,7 +660,7 @@ class AgentWorker(QThread):
                                 event["note"] = ""
                     else:
                         self.tool_event.emit(dict(event))
-                        result = execute_tool(name, arguments)
+                        result = execute_tool(name, arguments, connectors=self.connectors)
                     if name == "image_generate" and isinstance(result, dict) and result.get("saved"):
                         event["image"] = result["saved"]
                 except Exception as exc:

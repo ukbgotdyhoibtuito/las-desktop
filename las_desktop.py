@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate,
     QSplitter, QStackedWidget, QSizePolicy, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget,
 )
 
+from connectors import CONNECTOR_TOOLS
 from engine_runtime import (
     DATA, MODEL_DIR, TUNING, BenchWorker, ChatWorker, HardwareWorker, model_budget_gb, EngineStartWorker, HuggingFaceCatalogWorker, HuggingFaceSearchWorker, parse_repo_input,
     LocalEngine, ModelDownloadWorker, list_local_models, list_local_projectors,
@@ -968,8 +969,8 @@ class ElideLabel(QLabel):
 
 
 class ConnectorsPage(QWidget):
-    """커넥터 화면. 실제 연결과 MCP 는 아직 없고 목록과 설명만 보여 준다."""
-    def __init__(self, column_for):
+    """커넥터 화면. 도구가 있는 커넥터는 연결할 수 있고, 나머지와 MCP 는 준비 중이다."""
+    def __init__(self, column_for, window):
         super().__init__()
         self.setObjectName("Page")
         root = column_for(self)
@@ -981,6 +982,7 @@ class ConnectorsPage(QWidget):
         header.addWidget(title)
         header.addSpacing(14)
         self.section, self.kind, self.opened = "커넥터", "모두", None
+        self.window_ = window
         self.sections = QFrame()  # 라이브러리의 보기 전환과 같은 모양
         self.sections.setObjectName("Toggle")
         self.sections.setFixedHeight(34)
@@ -1037,6 +1039,16 @@ class ConnectorsPage(QWidget):
         root.addWidget(holder)
         return holder
 
+    def connected(self) -> tuple[str, ...]:
+        return self.window_.connected_connectors()
+
+    def toggle_connection(self, name: str) -> None:
+        names = set(self.connected()) ^ {name}
+        db = self.window_.real_db
+        db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("connectors", ",".join(sorted(names))))
+        db.commit()
+        self.draw()
+
     def set_section(self, name: str) -> None:
         self.section, self.opened = name, None
         self.draw()
@@ -1070,7 +1082,8 @@ class ConnectorsPage(QWidget):
         return label
 
     def card(self, item) -> QPushButton:
-        ready = not item[4]  # 웹처럼 페이지만 있는 항목은 "준비 중"
+        ready = not item[4]  # 페이지만 있는 항목은 "준비 중"
+        linked = item[1] in self.connected()
         card = QPushButton()
         card.setObjectName("ConnectorRow")
         card.setEnabled(ready)
@@ -1089,7 +1102,7 @@ class ConnectorsPage(QWidget):
         words.addWidget(ElideLabel(item[3], "ConnectorAbout"))
         words.addStretch(1)
         row.addLayout(words, 1)
-        mark = self.text("＋" if ready else "준비 중", "ConnectorPlus" if ready else "ConnectorSoon")
+        mark = self.text(("✓" if linked else "＋") if ready else "준비 중", "ConnectorPlus" if ready else "ConnectorSoon")
         mark.setMinimumWidth(0)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         mark.setFixedSize(32 if ready else 52, 32 if ready else 20)
@@ -1097,6 +1110,8 @@ class ConnectorsPage(QWidget):
         return card
 
     def draw(self) -> None:
+        linked = self.connected()
+        self.count.setText(f"{len(linked)}개 연결됨" if linked else "연결된 커넥터 없음")
         connectors = self.section == "커넥터"
         self.kinds.setVisible(connectors and not self.opened)
         self.sections.setVisible(not self.opened)
@@ -1112,12 +1127,13 @@ class ConnectorsPage(QWidget):
             self.empty(layout, "MCP는 준비 중이에요", "MCP 서버를 추가하면 그 도구를 태스크 모드에서 쓸 수 있게 만들 예정이에요")
         elif self.opened:
             self.detail(layout, self.opened)
-        elif self.kind == "연결됨":
-            self.empty(layout, "연결된 커넥터가 없어요", "연결 기능은 준비 중이에요")
+        elif self.kind == "연결됨" and not linked:
+            self.empty(layout, "연결된 커넥터가 없어요", "커넥터를 열어 연결해 보세요")
         else:
             shown = [item for item in CONNECTORS if not query or query in " ".join(item[1:4]).lower()]
             for kind in CONNECTOR_KINDS[2:]:
-                items = [item for item in shown if item[2] == kind and self.kind in ("모두", kind)]
+                items = [item for item in shown if item[2] == kind
+                         and (self.kind in ("모두", kind) or (self.kind == "연결됨" and item[1] in linked))]
                 if not items:
                     continue
                 layout.addWidget(self.text(kind, "ConnectorGroup"))
@@ -1153,9 +1169,12 @@ class ConnectorsPage(QWidget):
         words.addWidget(self.text(name, "LibraryTitle"))
         words.addWidget(self.text(f"Local AI Studio 제공 · {about}", "Muted", True))
         head.addLayout(words, 1)
-        connect = QPushButton("연결 · 준비 중")
+        linked = name in self.connected()
+        available = name in CONNECTOR_TOOLS
+        connect = QPushButton(("연결 해제" if linked else "연결") if available else "연결 · 준비 중")
         connect.setObjectName("Chip")
-        connect.setEnabled(False)
+        connect.setEnabled(available)
+        connect.clicked.connect(lambda checked=False: self.toggle_connection(name))
         head.addWidget(connect, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(head)
         grid = QGridLayout()
@@ -1163,7 +1182,7 @@ class ConnectorsPage(QWidget):
         grid.setVerticalSpacing(10)
         grid.setColumnMinimumWidth(0, 110)
         grid.setColumnStretch(1, 1)
-        for row, (key, value) in enumerate((("카테고리", kind), ("상태", "연결 안 됨"), ("데이터 전송", send), ("사용", use))):
+        for row, (key, value) in enumerate((("카테고리", kind), ("상태", "연결됨 · 태스크 모드에서 사용" if linked else "연결 안 됨"), ("데이터 전송", send), ("사용", use))):
             grid.addWidget(self.text(key, "Muted"), row, 0, Qt.AlignmentFlag.AlignTop)
             grid.addWidget(self.text(value, "", True), row, 1)
         layout.addSpacing(12)
@@ -1532,6 +1551,9 @@ class MainWindow(QMainWindow):
             shutil.rmtree(destination, ignore_errors=True)
             QMessageBox.critical(self, "프로젝트 가져오기", str(exc))
 
+    def connected_connectors(self) -> tuple[str, ...]:
+        return tuple(name for name in self.setting("connectors", "").split(",") if name in CONNECTOR_TOOLS)
+
     def setting(self, key: str, default: str) -> str:
         row = self.real_db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return row[0] if row else default
@@ -1659,7 +1681,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.library_page_widget)
         self.stack.addWidget(self.image_page)
         self.stack.addWidget(self.model_page)
-        self.connector_page = ConnectorsPage(self.centered_column)
+        self.connector_page = ConnectorsPage(self.centered_column, self)
         self.stack.addWidget(self.connector_page)
         shell.addWidget(column, 1)
 
@@ -4224,7 +4246,7 @@ class MainWindow(QMainWindow):
             self.task_timeline = TaskTimeline()
             self.answer_label.parentWidget().layout().insertWidget(0, self.task_timeline)
             self.answer_label.hide()
-            self.worker = AgentWorker(messages)
+            self.worker = AgentWorker(messages, self.connected_connectors())
             self.worker.activity.connect(self.agent_activity)
             self.worker.thought.connect(self.agent_thought)
             self.worker.tool_event.connect(self.agent_tool_event)
