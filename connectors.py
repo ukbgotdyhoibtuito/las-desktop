@@ -1,11 +1,13 @@
 """커넥터 도구. 연결한 커넥터의 도구만 모델에게 알려 준다. 날씨는 웹(app.js getWeather)과 같은 동작."""
 from __future__ import annotations
 
+import base64
 import ctypes
 import json
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -57,6 +59,39 @@ CONNECTOR_TOOLS = {
 }
 
 
+# 브라우저는 읽을 수 없는 항목들. 일련번호·계정 이름 같은 식별 정보는 뺀다.
+WINDOWS_QUERY = r"""
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+$ErrorActionPreference='SilentlyContinue'
+$os=Get-CimInstance Win32_OperatingSystem
+[ordered]@{
+ '제조사·모델'=Get-CimInstance Win32_ComputerSystem | % { "$($_.Manufacturer) $($_.Model)" }
+ '메인보드'=Get-CimInstance Win32_BaseBoard | % { "$($_.Manufacturer) $($_.Product)" }
+ 'BIOS'=Get-CimInstance Win32_BIOS | % { "$($_.SMBIOSBIOSVersion)" }
+ 'CPU 상세'=@(Get-CimInstance Win32_Processor | % { "$($_.Name.Trim()) · $($_.NumberOfCores)코어 $($_.NumberOfLogicalProcessors)스레드 · 최대 $($_.MaxClockSpeed)MHz · 사용률 $($_.LoadPercentage)%" })
+ 'GPU'=@(Get-CimInstance Win32_VideoController | % { "$($_.Name) · 드라이버 $($_.DriverVersion) · $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) $($_.CurrentRefreshRate)Hz" })
+ '메모리 모듈'=@(Get-CimInstance Win32_PhysicalMemory | % { "$([math]::Round($_.Capacity/1GB))GB $($_.Speed)MHz" })
+ '물리 디스크'=@(Get-PhysicalDisk | % { "$($_.FriendlyName) · $($_.MediaType) · $([math]::Round($_.Size/1GB))GB · 상태 $($_.HealthStatus)" })
+ '드라이브'=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2 or DriveType=3' | % { "$($_.DeviceID) $([math]::Round($_.FreeSpace/1GB))GB 남음 / $([math]::Round($_.Size/1GB))GB" })
+ '네트워크'=@(Get-NetAdapter -Physical | ? Status -eq 'Up' | % { "$($_.InterfaceDescription) · $($_.LinkSpeed)" })
+ '켜진 시간'=$(if($os){ $t=(Get-Date)-$os.LastBootUpTime; "$($t.Days)일 $($t.Hours)시간 $($t.Minutes)분" })
+ '메모리를 많이 쓰는 프로그램'=@(Get-Process | Group-Object ProcessName | % { [pscustomobject]@{n=$_.Name;m=($_.Group|Measure-Object WorkingSet64 -Sum).Sum} } | Sort-Object m -Descending | Select-Object -First 5 | % { "$($_.n) $([math]::Round($_.m/1MB))MB" })
+} | ConvertTo-Json -Compress
+"""
+
+
+def _windows_details() -> dict:
+    command = base64.b64encode(WINDOWS_QUERY.encode("utf-16-le")).decode("ascii")
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", command],
+                                capture_output=True, timeout=40,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        text = result.stdout.decode("utf-8", "replace")
+        return {key: value for key, value in json.loads(text[text.index("{"):]).items() if value}
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {"상세 정보": f"읽지 못했습니다: {exc}"}
+
+
 def device_info(arguments: dict) -> dict:
     """이 PC 의 사양과 상태. 밖으로 보내는 것은 없다."""
     info: dict = {"운영체제": f"{platform.system()} {platform.release()} ({platform.version()})",
@@ -79,8 +114,9 @@ def device_info(arguments: dict) -> dict:
         if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)):
             charging = "전원 연결됨" if power.ac == 1 else "배터리 사용 중"
             info["배터리"] = "없음" if power.flag & 128 or power.percent > 100 else f"{power.percent}% · {charging}"
+        info.update(_windows_details())
     return info
 
 
 CONNECTOR_TOOLS["Device Inspector+"] = (
-    ("device_info", "이 PC의 사양·메모리·저장공간·배터리 상태를 확인합니다.", {}, []), "기기 확인", device_info)
+    ("device_info", "이 PC의 CPU·GPU·메모리·디스크·배터리·네트워크·실행 중인 프로그램 상태를 확인합니다.", {}, []), "기기 확인", device_info)
