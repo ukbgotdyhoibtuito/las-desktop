@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import contextlib
 import json
+import traceback
 import math
 import os
 import re
@@ -4600,7 +4601,27 @@ def load_fonts() -> None:
         QFontDatabase.addApplicationFont(str(path))
 
 
+def smoke_test() -> int:
+    """빌드 검사: 창을 만들어 모든 화면을 한 번씩 열고 끝낸다. 실패하면 0 이 아닌 값."""
+    app = QApplication(sys.argv)
+    try:
+        prepare_storage()
+        load_fonts()
+        window = MainWindow(connect_db(), LocalEngine())
+        window.show()
+        for page in ("chat", "library", "image", "models", "connector", "settings"):
+            window.navigate(page)
+            app.processEvents()
+    except Exception:
+        traceback.print_exc()
+        return 1
+    return 0
+
+
 def main() -> int:
+    if "--smoke-test" in sys.argv:
+        sys.excepthook = lambda *details: os._exit(1)  # 창 안에서 난 오류도 실패로 본다
+        os._exit(smoke_test())
     try:
         prepare_storage()
     except Exception as exc:

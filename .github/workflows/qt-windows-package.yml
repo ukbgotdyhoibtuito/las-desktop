@@ -55,6 +55,15 @@ jobs:
           New-Item -ItemType Directory -Force "dist/Local AI Studio/data" | Out-Null
           Copy-Item README.md "dist/Local AI Studio/README.md"
           Set-Content -Path "dist/Local AI Studio/build.txt" -Value "${{ github.run_number }}"
+      - name: Smoke test the packaged app
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          # 검사 중 만든 data 가 ZIP 에 섞이지 않게 복사본에서 켠다
+          Copy-Item -Recurse "dist/Local AI Studio" "$env:RUNNER_TEMP/smoke"
+          $app = Start-Process "$env:RUNNER_TEMP/smoke/Local AI Studio.exe" -ArgumentList "--smoke-test" -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw "앱이 2분 안에 끝나지 않았습니다." }
+          if ($app.ExitCode -ne 0) { throw "앱 실행 검사 실패: $($app.ExitCode)" }
       - name: Create portable ZIP
         shell: pwsh
         run: Compress-Archive -Path "dist/Local AI Studio/*" -DestinationPath "Local-AI-Studio-Windows-x64.zip" -CompressionLevel Optimal
